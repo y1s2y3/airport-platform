@@ -2,7 +2,7 @@ import { utils as XLSXUtils, write as xlsxWrite } from 'xlsx'
 import { HAZARD_ISSUE_SOURCES, isHazardIssueOverdue } from './hazardIssueSummary.js'
 import { getInspectionTaskForRectification } from '../mock/mobileInspectionTasks.js'
 import { getInspectionTaskPhotos } from './inspectionTaskPhotos.js'
-import { dispatchApprovalPassed, getDispatchHazardDetailLogs } from './dispatchHazardDetailLogs.js'
+import { getDispatchHazardDetailLogs } from './dispatchHazardDetailLogs.js'
 import { normalizeFlowNodeName } from '../config/hazardFlowNodes.js'
 
 /** 隐患清单汇总导出：按来源分 4 个 sheet，字段对齐各来源详情（不含流程记录）。 */
@@ -58,14 +58,6 @@ const inspectionColumns = [
   ['复查日期', (r) => text(r.raw.reviewDate)],
   ['复查结论', (r) => text(r.raw.reviewResult)],
   ['复查意见', (r) => text(r.raw.reviewComment)],
-  ['项目经理审批', (r) => text(r.raw.manager || r.raw.approver)],
-  ['项目经理审批结果', (r) => text(r.raw.approvalResult)],
-  ['项目经理审批日期', (r) => text(r.raw.approvalDate)],
-  ['项目经理审批意见', (r) => text(r.raw.approvalComment)],
-  ['项目部长确认', (r) => text(r.raw.projectDepartmentHead || r.raw.departmentConfirmationActor)],
-  ['项目部长确认结果', (r) => text(r.raw.departmentConfirmationResult)],
-  ['项目部长确认日期', (r) => text(r.raw.departmentConfirmationDate)],
-  ['项目部长确认意见', (r) => text(r.raw.departmentConfirmationComment)],
   ['逾期', (r) => overdueText(r)],
 ]
 
@@ -95,7 +87,7 @@ const dispatchColumns = [
   ['整改人', (r) => text(r.raw.rectifier)],
   ['复查人', (r) => text(r.raw.reviewer)],
   ['整改期限', (r) => text(r.raw.hazardDeadline)],
-  ['处置状态', (r) => text(r.raw.rectifyStatus)],
+  ['整改状态', (r) => text(r.raw.rectifyStatus)],
   ['当前流程节点', (r) => text(normalizeFlowNodeName(r.raw.currentNode))],
   ['下发整改单抄送人', (r) => text(r.raw.issueCcPersons)],
   ['整改完成抄送人', (r) => text(r.raw.completionCcPersons)],
@@ -114,14 +106,6 @@ const dispatchColumns = [
   ['复查结论', (r) => r.detailLogs.review ? (r.detailLogs.review.action === '复查通过' ? '通过' : '不通过') : '--'],
   ['复查人', (r) => text(r.detailLogs.review?.operator || r.raw.reviewer)],
   ['复查意见', (r) => text(r.detailLogs.review?.remark)],
-  ['项目经理审批日期', (r) => text(r.detailLogs.approval?.time)],
-  ['项目经理审批结果', (r) => r.detailLogs.approval ? (dispatchApprovalPassed(r.detailLogs.approval) ? '通过' : '不通过') : '--'],
-  ['项目经理审批', (r) => text(r.detailLogs.approval?.operator)],
-  ['项目经理审批意见', (r) => text(r.detailLogs.approval?.remark)],
-  ['项目部长确认日期', (r) => text(r.detailLogs.confirmation?.time)],
-  ['项目部长确认结果', (r) => r.detailLogs.confirmation ? '通过' : '--'],
-  ['项目部长确认', (r) => text(r.detailLogs.confirmation?.operator)],
-  ['项目部长确认意见', (r) => text(r.detailLogs.confirmation?.remark)],
 ]
 
 function externalDetails(row, field) {

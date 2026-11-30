@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getVisibleMobileRectification, submitInspectionWorkflowStep } from '../../composables/useMobileRectification'
 import { useMobileRouteBase } from '../../composables/useMobileRouteBase'
-import { rectifyDepartmentConfirmInfo, rectifyManagerConfirmInfo, rectifyRectificationRounds, rectifyReviewRounds } from '../../composables/useInspectionRectifySections'
+import { rectifyRectificationRounds, rectifyReviewRounds } from '../../composables/useInspectionRectifySections'
 import MobileRectifyBasicInfo from '../../components/MobileRectifyBasicInfo.vue'
 import InspectionPhotoList from '../../components/InspectionPhotoList.vue'
 
@@ -37,11 +37,9 @@ const isVoidApproval = computed(() => expectedStage.value === 'voidApproval')
 const flowCollapsed = ref(true)
 onMounted(() => document.querySelector('.page-viewport')?.scrollTo({ top: 0 }))
 
-/** 隐患/整改/监理复核/两级确认的信息块，与「整改详情」页同源 */
+/** 查看态只保留整改、监理复核两类信息，其余流程信息见「流程记录」 */
 const rectificationRounds = computed(() => rectifyRectificationRounds(record.value))
 const reviewRounds = computed(() => rectifyReviewRounds(record.value))
-const managerConfirm = computed(() => rectifyManagerConfirmInfo(record.value))
-const departmentConfirm = computed(() => rectifyDepartmentConfirmInfo(record.value, step.value?.key))
 
 /** 办理区文案：确认节点用「确认」，作废审批仍用「审批」 */
 const formMeta = computed(() => (isVoidApproval.value
@@ -108,22 +106,8 @@ function goBack() {
     <template v-else>
       <MobileRectifyBasicInfo :record="record" />
 
-      <div class="sc">
-        <div class="sct">隐患信息</div>
-        <div class="ic">
-          <div class="ir"><span class="il">隐患类别</span><span>{{ record.hazardCategory || '--' }}</span></div>
-          <div class="ir"><span class="il">隐患等级</span><span>{{ record.hazardLevel || '--' }}</span></div>
-          <div class="ir"><span class="il">整改要求</span><span style="white-space:pre-wrap">{{ record.rectifyRequirement || '--' }}</span></div>
-          <div class="ir"><span class="il">隐患说明</span><span>{{ record.hazard || '--' }}</span></div>
-          <div class="ir">
-            <span class="il">隐患照片</span>
-            <div class="ir-val">
-              <InspectionPhotoList v-if="record.hazardPhotos?.length" :photos="record.hazardPhotos" name-prefix="隐患照片" />
-              <span v-else>--</span>
-            </div>
-          </div>
-        </div>
-      </div>
+      <!-- 查看态只保留整改、复查两类信息，其余流程信息见下方「流程记录」 -->
+
 
       <div class="sc">
         <div class="sct">整改信息</div>
@@ -153,26 +137,8 @@ function goBack() {
         </div>
       </div>
 
-      <div v-if="managerConfirm && expectedStage !== 'approval'" class="sc">
-        <div class="sct">{{ managerConfirm.label }}</div>
-        <div class="ic">
-          <div class="ir"><span class="il">确认人</span><span>{{ managerConfirm.person }}</span></div>
-          <div class="ir"><span class="il">确认结果</span><span :class="managerConfirm.passed ? 'pass' : 'pending'">{{ managerConfirm.result }}</span></div>
-          <div class="ir"><span class="il">确认日期</span><span>{{ managerConfirm.date || '--' }}</span></div>
-          <div class="ir"><span class="il">确认意见</span><span>{{ managerConfirm.comment }}</span></div>
-        </div>
-      </div>
+      <!-- 指挥部项目经理确认、项目部长确认不再单列，办理记录见下方「流程记录」 -->
 
-      <!-- 当前正在办理的这个节点自己还没有结论，不展示“待确认/--”的空块 -->
-      <div v-if="departmentConfirm && expectedStage !== 'departmentConfirmation'" class="sc">
-        <div class="sct">项目部长确认</div>
-        <div class="ic">
-          <div class="ir"><span class="il">确认人</span><span>{{ departmentConfirm.person }}</span></div>
-          <div class="ir"><span class="il">确认结果</span><span :class="departmentConfirm.result === '通过' ? 'pass' : 'pending'">{{ departmentConfirm.result }}</span></div>
-          <div class="ir"><span class="il">确认日期</span><span>{{ departmentConfirm.date || '--' }}</span></div>
-          <div class="ir"><span class="il">确认意见</span><span>{{ departmentConfirm.comment || '--' }}</span></div>
-        </div>
-      </div>
 
       <div v-if="isVoidApproval && record.voidRequest" class="sc">
         <div class="sct">作废申请</div>

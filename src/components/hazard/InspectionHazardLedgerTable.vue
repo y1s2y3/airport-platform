@@ -1,7 +1,5 @@
 <script setup>
-import InspectionVoidStamp from '../InspectionVoidStamp.vue'
 import { normalizeInspectionCategories } from '../../config/inspectionManagement'
-import { isInspectionVoidPending } from '../../utils/inspectionRectificationWorkflow'
 import { isOverdue, personShort } from '../../composables/useInspectionHazardLedger'
 
 const props = defineProps({
@@ -81,7 +79,7 @@ function onRowClick(row) {
     </el-table-column>
     <el-table-column prop="status" label="状态" width="104" align="center">
       <template #default="{ row }">
-        <span class="inspection-status">{{ row.status }} <InspectionVoidStamp v-if="isInspectionVoidPending(row)" /></span>
+        <span class="inspection-status">{{ row.status }}</span>
       </template>
     </el-table-column>
     <el-table-column label="操作" min-width="110" align="center">

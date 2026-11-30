@@ -1,19 +1,19 @@
 <script setup>
 import { normalizeFlowNodeName } from '../../config/hazardFlowNodes.js'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { mobileWorkflowMessages } from '../../composables/useMobileRectification'
-import { useCurrentProject } from '../../composables/useCurrentProject'
-import { deletedInspectionProcess, ensureInspectionOverdueReminders, inspectionOverdueReminders, listLaborPersonalStarted } from '../../mock/personalCenter.js'
+import { signedInInspectionUser } from '../../utils/inspectionWorkflowIdentity'
+import { deletedInspectionProcess, ensureInspectionOverdueReminders, ensurePersonalInspectionExamples, inspectionOverdueReminders, listLaborPersonalStarted } from '../../mock/personalCenter.js'
 
 const route = useRoute()
 const router = useRouter()
-const { isHqSelected } = useCurrentProject()
 const activeCenter = ref('流程中心')
 const activeTab = ref(route.query.tab === 'initiated' ? 'initiated' : 'todo')
 const keyword = ref('')
 const showFilter = ref(false)
 const nodeFilter = ref('')
+watch(() => signedInInspectionUser().id, () => ensurePersonalInspectionExamples(), { immediate: true })
 onMounted(() => {
   ensureInspectionOverdueReminders()
   document.querySelector('.page-viewport')?.scrollTo({ top:0 })
@@ -30,9 +30,6 @@ const scopedWorkflowMessages = computed(() => {
         currentNode: row.detail?.currentNode, owner: row.assignee || '—',
         applicant: row.applicant, applyDate: row.applyTime, status: row.status,
       })),
-    todo: isHqSelected.value
-      ? messages.todo.filter(item => item.action !== 'execute' && !['contractorAcceptance', 'directorAcceptance'].includes(item.workflowStage))
-      : messages.todo,
   }
 })
 

@@ -5,8 +5,8 @@ import { appLoginAccount } from '../mock/appSession'
 import { webLoginAccount } from '../mock/webSession'
 import { listSysUsers } from '../mock/sysUsers'
 
-export function inspectionOperator() {
-  const snapshot = getCurrentUserSnapshot()
+export function inspectionOperator(projectId) {
+  const snapshot = getCurrentUserSnapshot(projectId)
   const id = getEffectiveUserId(snapshot)
   const person = inspectorCandidates.find(item => item.id === id)
   return { id, name: person?.name || snapshot.name, label: person ? `${person.name}（${person.role}）` : snapshot.name }
@@ -28,11 +28,15 @@ export function canDeleteInspectionRectification(record) {
   return isInspectionVoidApprover(record) || isInspectionRecordInitiator(record)
 }
 
-export function signedInInspectionUser() {
-  const account = /^#\/app(?:\/|$)/.test(globalThis.location?.hash || '')
+function inspectionLoginAccount() {
+  return /^#\/app(?:\/|$)/.test(globalThis.location?.hash || '')
     ? appLoginAccount.value
     : webLoginAccount.value
-  if (!account) return inspectionOperator()
+}
+
+export function signedInInspectionUser() {
+  const account = inspectionLoginAccount()
+  if (!account) return inspectionOperator('hq')
   const user = listSysUsers().find(item => item.loginAccount === account)
   if (user?.status === true) {
     const person = getInspectorById(user.id)
@@ -43,6 +47,19 @@ export function signedInInspectionUser() {
   return demo
     ? { id: demo.id, name: demo.name, label: `${demo.name}（${demo.role}）` }
     : { id: '', name: '', label: '' }
+}
+
+function isBuiltInInspectionExample(record) {
+  return record?.workflowExample && record.id?.startsWith('inspection-example-')
+}
+
+export function inspectionWorkflowActor(record) {
+  const actor = signedInInspectionUser()
+  if (actor.id || !isBuiltInInspectionExample(record)) return actor
+  const account = inspectionLoginAccount()
+  // 未建档的原型登录只参与内置示例，真实单据仍按人员配置校验。
+  if (!account || listSysUsers().some(user => user.loginAccount === account)) return actor
+  return { id: `inspection-demo-login:${account}`, name: account, label: account }
 }
 
 export function isInspectionRecordInitiator(record) {
@@ -58,6 +75,8 @@ export function canExecuteInspectionStep(record, stage) {
   if (!record || record.deletion) return false
   const step = currentWorkflowStep(record)
   if (step?.key !== stage) return false
+  // 内置演示单允许登录账号演练当前节点，办理记录仍使用实际登录身份。
+  if (isBuiltInInspectionExample(record) && inspectionWorkflowActor(record).id) return true
   if (stage === 'voidApproval') return isInspectionVoidApprover(record)
   return matchesInspectionPerson(step.actor, record.projectId || record.project_id)
 }

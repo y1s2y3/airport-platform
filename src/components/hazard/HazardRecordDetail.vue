@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import DispatchHazardDetailContent from './DispatchHazardDetailContent.vue'
 import { getInspectionHazardDetail } from '../../mock/inspectionHazardQuery.js'
 import { resolveDispatchHazardPhotoSrc, resolveDispatchHazardPhotoName } from '../../utils/dispatchHazardStorage.js'
 
@@ -20,7 +21,7 @@ const fields = computed(() => {
     ['整改人', row.rectifier],
     ['完成期限', row.deadline],
   ]
-  if (row.source === 'inspection') list.push(['巡检任务编号', data.taskNo], ['复查人', data.reviewer], ['项目经理', data.manager])
+  if (row.source === 'inspection') list.push(['巡检任务编号', data.taskNo], ['复查人', data.reviewer])
   if (row.source === 'supervision') list.push(['会议编号', data.meetingId], ['隐患等级', data.hazardLevel], ['备注', data.remark])
   if (row.source === 'dispatch') list.push(['隐患等级', data.hazardLevel], ['摄像头', data.cameraName], ['摄像头位置', data.cameraLocation], ['截图来源', data.sourceType])
   if (row.source === 'externalQuality') list.push(['标段', data.sectionName], ['问题类型', data.issueType], ['问题来源', data.source], ['发现人', data.finder], ['发起人', data.initiator], ['审核人', data.reviewer])
@@ -41,7 +42,8 @@ const formatTime = value => value ? new Date(value).toLocaleString('sv-SE') : '-
 </script>
 
 <template>
-  <div v-if="row" class="record-detail">
+  <DispatchHazardDetailContent v-if="row?.source === 'dispatch'" :record-id="row.sourceId" :record="raw" />
+  <div v-else-if="row" class="record-detail">
     <div class="record-grid">
       <div v-for="[label, value] in fields" :key="label" class="record-field"><span>{{ label }}</span><strong>{{ value || '--' }}</strong></div>
     </div>
@@ -74,12 +76,6 @@ const formatTime = value => value ? new Date(value).toLocaleString('sv-SE') : '-
         <p>{{ review.date || '--' }} · {{ review.result || '--' }}</p>
         <p>{{ review.comment || '--' }}</p>
       </div>
-    </section>
-
-    <section v-if="inspection?.managerApproval" class="record-section">
-      <h4>项目经理审批</h4>
-      <p>{{ inspection.managerApproval.manager || '--' }} · {{ inspection.managerApproval.status || '--' }}</p>
-      <p>{{ inspection.managerApproval.comment || '--' }}</p>
     </section>
 
     <section v-if="flow.length" class="record-section">

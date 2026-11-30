@@ -50,7 +50,7 @@ function hazardStatusClass(row){const status=String(row.status||'');if(status.in
    <div class="hazard-pager"><el-pagination v-model:current-page="hazardPage" v-model:page-size="hazardPageSize" :total="filtered.length" :page-sizes="[10,20,50]" layout="total, sizes, prev, pager, next" small background/></div>
   </DispatchDraggablePanel>
   <DispatchDraggablePanel v-if="detailView" :title="detailView.sourceLabel+' · 隐患详情'" :width="940" :z-index="120030" placement="right" right-backdrop @close="detailView=null">
-    <DispatchHazardDetailContent v-if="detailView.source === 'dispatch'" :record="detailView.raw" in-screen :dark="dispatchHqUi" />
+    <DispatchHazardDetailContent v-if="detailView.source === 'dispatch'" :record-id="detailView.sourceId" :record="detailView.raw" in-screen :dark="dispatchHqUi" />
     <SafetyHazardDetailView v-else-if="detailView.source === 'inspection'" :record-id="detailView.sourceId" embedded in-screen />
     <CocHazardIssueDetail v-else :row="detailView" @back="detailView=null" />
   </DispatchDraggablePanel>

@@ -72,14 +72,6 @@ export const rectificationDetailColumns = [
   ['reviewDate', '复查日期'],
   ['reviewResult', '复查结论'],
   ['reviewComment', '复查意见', 42],
-  ['approvalManager', '项目经理审批', 24],
-  ['approvalStatus', '项目经理审批结果', 22],
-  ['approvalDate', '项目经理审批日期', 22],
-  ['approvalComment', '项目经理审批意见', 44],
-  ['confirmActor', '项目部长确认', 24],
-  ['confirmStatus', '项目部长确认结果', 22],
-  ['confirmDate', '项目部长确认日期', 22],
-  ['confirmComment', '项目部长确认意见', 44],
   ['overdue', '逾期'],
 ]
 
@@ -141,9 +133,6 @@ export function exportRectificationDetail(row) {
   const latestRectificationPhotos = history[latestRectificationIndex]?.photoFiles
     || photos?.rounds.find(round => round.historyIndex === latestRectificationIndex)?.photos
   const review = detail.reviews?.at(-1) || detail.prevReview
-  const approval = live?.approvalResult || (!history.length && row.approvalRejected)
-    ? { manager: live?.manager || row.manager, status: live?.approvalResult || '不通过', date: live?.approvalDate || row.approvalDate, comment: live?.approvalComment || row.approvalReason }
-    : detail.managerApproval || {}
   const project = row.project_id || row.project
   const overdue = isInspectionRectificationOverdue(current)
   return {
@@ -161,15 +150,7 @@ export function exportRectificationDetail(row) {
     reviewDate: review?.date,
     reviewResult: review?.result,
     reviewComment: review?.comment,
-    approvalManager: approval.manager,
-    approvalStatus: approval.status,
-    approvalDate: approval.date,
-    approvalComment: approval.comment,
     inspectionPhotos: [photoGroup(detail.inspectionPhotos, '巡检照片')],
-    confirmActor: detail.departmentConfirmation?.actor,
-    confirmStatus: detail.departmentConfirmation?.status,
-    confirmDate: detail.departmentConfirmation?.date,
-    confirmComment: detail.departmentConfirmation?.comment,
     issueCc: current.issueCcPersons ?? row.issueCcPersons,
     completionCc: current.completionCcPersons ?? row.completionCcPersons,
     overdue: overdue === null ? '--' : overdue ? '是' : '否',

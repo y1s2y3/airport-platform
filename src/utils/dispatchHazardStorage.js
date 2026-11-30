@@ -1,5 +1,6 @@
 import { getScreenshotRecords } from '../coc/utils/videoStorage.js'
 import { PROJECT_SHORT_NAMES } from '../coc/mock/data.js'
+import { dispatchApprovalPassed, getDispatchHazardDetailLogs } from './dispatchHazardDetailLogs.js'
 import { getDispatchHazardTypeLabel, isDispatchHazardType } from '../config/dispatchHazardTypes.js'
 
 const DISPATCH_HAZARD_KEY = 'coc-admin-dispatch-hazards-v7'
@@ -119,67 +120,55 @@ export function isExtendedDispatchHazard(row) {
   return (row?.hazardType === 'quality' && level === 'A') || level === 'Ⅰ重大隐患'
 }
 
+const dispatchLogNodes = {
+  提交整改: '施工单位整改',
+  施工验收通过: '施工单位项目经理验收',
+  施工验收不通过: '施工单位项目经理验收',
+  复查通过: '监理工程师复核',
+  复查不通过: '监理工程师复核',
+  总监验收通过: '监理总监验收',
+  总监验收不通过: '监理总监验收',
+  审批通过: '指挥部项目经理确认',
+  审批不通过: '指挥部项目经理确认',
+  验收通过: '指挥部项目经理确认',
+  验收驳回: '指挥部项目经理确认',
+  确认通过: '项目部长确认',
+  确认不通过: '项目部长确认',
+  项目部长确认通过: '项目部长确认',
+}
+
 export function dispatchHazardFlowRecords(row) {
   if (!row) return []
-  const logs = Array.isArray(row.statusLogs) ? [...row.statusLogs].reverse() : []
-  const findLog = (actions) => logs.filter((log) => actions.includes(log.action)).at(-1) || null
-  const submit = findLog(['提交整改'])
-  const reviewPass = findLog(['复查通过'])
-  const reviewFail = findLog(['复查不通过'])
-  const approvePass = findLog(['审批通过', '验收通过'])
-  const approveFail = findLog(['审批不通过', '验收驳回'])
-  const confirmPass = findLog(['确认通过', '项目部长确认通过'])
-  const extended = isExtendedDispatchHazard(row)
-  const approvalLabel = row.hazardType === 'quality' || row.hazardLevel === 'Ⅰ重大隐患' ? '指挥部项目经理确认' : '项目经理审批'
-  const steps = [{ label: '施工单位整改', log: submit }]
-  if (extended) {
-    steps.push({
-      label: '施工单位项目经理验收',
-      log: row.contractorAcceptanceDate
-        ? { operator: row.contractorManager || '施工单位项目经理', time: row.contractorAcceptanceDate, remark: row.contractorAcceptanceComment, result: row.contractorAcceptanceResult || '通过' }
-        : null,
-    })
+  const logs = (row.statusLogs || []).filter(log => dispatchLogNodes[log.action]).reverse()
+  for (const [prefix, action, actor, predecessor] of [
+    ['contractorAcceptance', '施工验收', row.contractorManager || '施工单位项目经理', '提交整改'],
+    ['directorAcceptance', '总监验收', row.director || '监理单位项目总监', '复查通过'],
+  ]) {
+    const time = row[prefix + 'Date']
+    if (time && !logs.some(log => log.action.startsWith(action))) {
+      const index = logs.findLastIndex(log => log.action === predecessor) + 1
+      logs.splice(index, 0, { action: action + (row[prefix + 'Result'] || '通过'), time, operator: actor, remark: row[prefix + 'Comment'] })
+    }
   }
-  steps.push({ label: '监理工程师复核', log: reviewFail || reviewPass, rejected: Boolean(reviewFail) })
-  if (extended) {
-    steps.push({
-      label: '监理总监验收',
-      log: row.directorAcceptanceDate
-        ? { operator: row.director || '监理单位项目总监', time: row.directorAcceptanceDate, remark: row.directorAcceptanceComment, result: row.directorAcceptanceResult || '通过' }
-        : null,
-    })
-  }
-  steps.push({ label: approvalLabel, log: approveFail || approvePass, rejected: Boolean(approveFail) })
-  if (extended) steps.push({ label: '项目部长确认', log: confirmPass })
   const records = [
     { label: '登记隐患', actor: row.registrant || '系统', date: row.uploadTime || '', comment: '问题截图登记生成隐患' },
     { label: '下发整改单', actor: row.registrant || '系统', date: row.uploadTime || '', comment: '' },
+    ...logs.map(log => {
+      const rejected = log.action.endsWith('不通过') || log.action.endsWith('驳回')
+      const result = log.action === '提交整改' ? '' : rejected ? '（不通过）' : '（通过）'
+      return { label: dispatchLogNodes[log.action] + result, actor: log.operator, date: log.time, comment: log.remark, rejected }
+    }),
   ]
-  const closed = row.rectifyStatus === '已关闭'
-  const currentLabel = row.currentNode || dispatchHazardCurrentNode(row)
-  for (const step of steps) {
-    if (step.log) {
-      const result = step.log.result || (step.rejected ? '不通过' : '')
-      records.push({
-        label: result ? `${step.label}（${result}）` : step.label,
-        actor: step.log.operator,
-        date: step.log.time,
-        comment: step.log.remark,
-        rejected: result === '不通过',
-      })
-      continue
-    }
-    if (closed) { records.push({ label: step.label, actor: '', date: '', comment: '已完成' }); continue }
-    if (step.label === currentLabel) {
-      const actor = ({ 施工单位整改: row.rectifier, 监理单位复核: row.reviewer, 施工单位项目经理验收: row.contractorManager, 监理单位项目总监验收: row.director }[step.label]) || '项目经理'
-      records.push({ label: step.label, actor, date: '', comment: '当前节点', current: true })
-    } else {
-      records.push({ label: step.label, actor: '', date: '', comment: '待办理', pending: true })
-    }
-  }
-  if (closed) {
-    const lastTime = (confirmPass || approvePass || reviewPass || submit)?.time || row.directorAcceptanceDate || row.contractorAcceptanceDate || ''
-    records.push({ label: '流程关闭', actor: '', date: lastTime, comment: '整改单已关闭' })
+  if (row.rectifyStatus === '已关闭') {
+    records.push({ label: '流程关闭', date: logs.at(-1)?.time || '', comment: '整改单已关闭' })
+  } else {
+    const label = dispatchHazardCurrentNode(row)
+    const actor = {
+      施工单位整改: row.rectifier, 施工单位项目经理验收: row.contractorManager || '施工单位项目经理',
+      监理工程师复核: row.reviewer, 监理总监验收: row.director || '监理单位项目总监',
+      指挥部项目经理确认: '项目经理', 项目部长确认: '项目部长',
+    }[label]
+    records.push({ label, actor, date: '', comment: '当前节点', current: true })
   }
   return records
 }
@@ -190,21 +179,18 @@ export function dispatchHazardCurrentNode(rowOrStatus, hazardType, hazardLevel) 
   const type = row ? row.hazardType : hazardType
   const level = row ? row.hazardLevel : hazardLevel
   const extended = (type === 'quality' && String(level || '') === 'A') || ['Ⅰ重大隐患', '重大'].includes(String(level || ''))
-  const logs = Array.isArray(row?.statusLogs) ? row.statusLogs : []
-  const hasSubmit = logs.some((log) => log.action === '提交整改')
-  const reviewPass = logs.some((log) => log.action === '复查通过')
-  const approved = logs.some((log) => log.action === '审批通过')
-  const confirmed = logs.some((log) => log.action === '确认通过' || log.action === '项目部长确认通过')
-  if (status === '待整改') {
-    if (extended && hasSubmit && !row?.contractorAcceptanceDate) return '施工单位项目经理验收'
-    return '施工单位整改'
-  }
+  const { rectification, review, approval } = getDispatchHazardDetailLogs(row)
+  const reviewPass = review?.action === '复查通过'
+  const approved = dispatchApprovalPassed(approval)
+  if (status === '待整改') return '施工单位整改'
   if (status === '待验收') {
+    if (extended && rectification && !row?.contractorAcceptanceDate) return '施工单位项目经理验收'
     if (extended && reviewPass && !row?.directorAcceptanceDate) return '监理总监验收'
     return '监理工程师复核'
   }
   if (status === '待复查') {
-    if (extended && approved && !confirmed) return '项目部长确认'
+    if (extended && approved) return '项目部长确认'
+    if (extended && reviewPass && !row?.directorAcceptanceDate) return '监理总监验收'
     return '指挥部项目经理确认'
   }
   if (status === '已关闭') return '流程关闭'
@@ -221,6 +207,11 @@ export function emptyDispatchHazard(row = {}) {
     : uploadTime
       ? [createDispatchHazardRegisterLog(uploadTime)]
       : []
+  const rectification = getDispatchHazardDetailLogs({ statusLogs }).rectification
+  const savedPhotos = Array.isArray(row.rectifyPhotos) ? row.rectifyPhotos : []
+  const loggedPhotos = rectification?.photos || []
+  const matchesSubmission = savedPhotos.length === loggedPhotos.length && savedPhotos.every((photo, index) =>
+    resolveDispatchHazardPhotoName(photo, index) === resolveDispatchHazardPhotoName(loggedPhotos[index], index))
   return {
     id: row.id || '',
     screenshotId: row.screenshotId || '',
@@ -252,8 +243,8 @@ export function emptyDispatchHazard(row = {}) {
     sourceType: row.sourceType || '',
     snapshot: row.snapshot || '',
     rectifyStatus,
-    rectifyRemark: row.rectifyRemark || '',
-    rectifyPhotos: Array.isArray(row.rectifyPhotos) ? row.rectifyPhotos : [],
+    rectifyRemark: rectification?.remark || row.rectifyRemark || '',
+    rectifyPhotos: loggedPhotos.length && !matchesSubmission ? loggedPhotos : savedPhotos,
     statusLogs,
     uploadTime,
     registrant: row.registrant || pickDispatchRegistrant(row.id),
@@ -494,13 +485,28 @@ function buildSeedFromScreenHazards() {
   rows.push(emptyDispatchHazard({
     ...flowDemoBase,
     id: 'DHZ-FLOW-CONTRACTOR',
-    rectifyStatus: '待整改',
+    rectifyStatus: '待验收',
     rectifyRemark: '已按规范完成整改，提交项目经理验收',
     rectifyPhotos: ['流程示例-整改照片-1.jpg'],
     statusLogs: [
-      { action: '提交整改', fromStatus: '待整改', toStatus: '待整改', operator: '项目用户', operatorRole: DISPATCH_HAZARD_ACTOR_ROLES.CONTRACTOR, remark: '已按规范完成整改，提交项目经理验收', photos: ['流程示例-整改照片-1.jpg'], time: '2026-11-24 10:00:00' },
+      { action: '提交整改', fromStatus: '待整改', toStatus: '待验收', operator: '项目用户', operatorRole: DISPATCH_HAZARD_ACTOR_ROLES.CONTRACTOR, remark: '已按规范完成整改，提交项目经理验收', photos: ['流程示例-整改照片-1.jpg'], time: '2026-11-24 10:00:00' },
       createDispatchHazardRegisterLog('2026-11-23 09:00:00'),
     ],
+  }))
+  rows.push(emptyDispatchHazard({
+    ...flowDemoBase,
+    id: 'DHZ-FLOW-REVIEW',
+    description: '流程节点示例：监理工程师复核',
+    rectifyStatus: '待验收',
+    rectifyRemark: '已按要求整改并提交复测照片',
+    rectifyPhotos: ['流程示例-整改照片-3.jpg'],
+    contractorAcceptanceDate: '2026-11-24 11:00:00',
+    contractorAcceptanceResult: '通过',
+    contractorAcceptanceComment: '施工单位项目经理已验收整改结果',
+    statusLogs: buildSeedStatusLogs({
+      status: '待验收', uploadTime: flowDemoBase.uploadTime, submitTime: '2026-11-24 10:00:00',
+      remark: '已按要求整改并提交复测照片', photos: ['流程示例-整改照片-3.jpg'],
+    }),
   }))
   rows.push(emptyDispatchHazard({
     ...flowDemoBase,
@@ -598,6 +604,37 @@ export function getDispatchHazards() {
     .sort((a, b) => String(b.uploadTime).localeCompare(String(a.uploadTime)))
 }
 
+export function ensureDispatchHazardProcessExamples(examples) {
+  const list = getDispatchHazards()
+  const existing = new Set(list.map(row => row.id))
+  const flowExamples = ['CONTRACTOR', 'REVIEW', 'DIRECTOR'].every(node => existing.has('DHZ-FLOW-' + node))
+    ? []
+    : buildSeedFromScreenHazards().filter(row => row.id.startsWith('DHZ-FLOW-'))
+  const fresh = [...flowExamples, ...examples.filter(row => !existing.has(row.id)).map(row => {
+    const submitTime = '2026-11-23 16:05:00'
+    return emptyDispatchHazard({
+      ...row,
+      statusLogs: buildSeedStatusLogs({
+        status: row.rectifyStatus, hazardType: row.hazardType, hazardLevel: row.hazardLevel,
+        uploadTime: row.uploadTime, submitTime, closeTime: '2026-11-24 10:00:00',
+        remark: row.rectifyRemark, photos: row.rectifyPhotos,
+      }),
+      ...(isExtendedDispatchHazard(row) ? {
+        contractorAcceptanceDate: submitTime, contractorAcceptanceResult: '通过',
+        contractorAcceptanceComment: '施工单位项目经理已验收整改结果',
+        directorAcceptanceDate: '2026-11-24 10:00:00', directorAcceptanceResult: '通过',
+        directorAcceptanceComment: '监理总监已验收整改及复查材料',
+      } : {}),
+    })
+  })].filter(row => !existing.has(row.id))
+  if (fresh.length) writeList(DISPATCH_HAZARD_KEY, [...list, ...fresh])
+  return [...list, ...fresh]
+}
+
+export function getDispatchHazard(id) {
+  return getDispatchHazards().find(row => row.id === id) || null
+}
+
 export function getDispatchHazardsByProject(projectName) {
   if (!projectName) return getDispatchHazards()
   return getDispatchHazards().filter((item) => item.projectName === projectName)
@@ -637,7 +674,8 @@ function updateDispatchHazardRecord(id, updater) {
   const idx = list.findIndex((item) => item.id === id)
   if (idx < 0) return null
   const base = emptyDispatchHazard(list[idx])
-  const patch = updater(base) || base
+  const patch = updater(base)
+  if (!patch) return null
   const merged = { ...base, ...patch }
   // 防止局部更新丢失隐患类型/等级：始终以原记录为兜底
   merged.hazardType = base.hazardType
@@ -652,8 +690,8 @@ function updateDispatchHazardRecord(id, updater) {
 
 export function submitDispatchHazardRectify(id, payload = {}) {
   return updateDispatchHazardRecord(id, (row) => {
-    if (row.rectifyStatus !== '待整改') return row
-    const time = hazardNow()
+    if (row.currentNode !== '施工单位整改') return null
+    const time = payload.date || hazardNow()
     const photos = Array.isArray(payload.photos) ? payload.photos.filter(Boolean) : []
     const photoLabels = photos.map((item, index) => resolveDispatchHazardPhotoName(item, index))
     const remark = String(payload.remark || '').trim()
@@ -669,9 +707,15 @@ export function submitDispatchHazardRectify(id, payload = {}) {
     }
     return {
       ...row,
-      rectifyStatus: isExtendedDispatchHazard({ ...row, hazardType: row.hazardType, hazardLevel: row.hazardLevel }) ? '待整改' : '待验收',
+      rectifyStatus: '待验收',
       rectifyRemark: remark,
       rectifyPhotos: photos,
+      contractorAcceptanceDate: '',
+      contractorAcceptanceResult: '',
+      contractorAcceptanceComment: '',
+      directorAcceptanceDate: '',
+      directorAcceptanceResult: '',
+      directorAcceptanceComment: '',
       statusLogs: appendStatusLog(row.statusLogs, log),
     }
   })
@@ -679,15 +723,13 @@ export function submitDispatchHazardRectify(id, payload = {}) {
 
 /** 监理复查：待验收 → 待复查（通过）/ 待整改（驳回）。 */
 /** 施工单位项目经理验收：扩展流程在提交整改后、监理复核前。 */
-export function acceptDispatchContractor(id, { pass = true, remark = "" } = {}) {
+export function acceptDispatchContractor(id, { pass = true, remark = '', date } = {}) {
   return updateDispatchHazardRecord(id, (row) => {
-    if (!isExtendedDispatchHazard(row) || row.rectifyStatus !== '待整改') return row
-    const hasSubmit = (row.statusLogs || []).some((log) => log.action === '提交整改')
-    if (!hasSubmit || row.contractorAcceptanceDate) return row
-    const time = hazardNow()
+    if (row.currentNode !== '施工单位项目经理验收') return null
+    const time = date || hazardNow()
     const log = {
       action: pass ? '施工验收通过' : '施工验收不通过',
-      fromStatus: '待整改',
+      fromStatus: '待验收',
       toStatus: pass ? '待验收' : '待整改',
       operator: row.contractorManager || '施工单位项目经理',
       operatorRole: DISPATCH_HAZARD_ACTOR_ROLES.CONTRACTOR,
@@ -707,15 +749,13 @@ export function acceptDispatchContractor(id, { pass = true, remark = "" } = {}) 
 }
 
 /** 监理单位项目总监验收：扩展流程在监理复核通过后、项目经理审批前。 */
-export function acceptDispatchDirector(id, { pass = true, remark = "" } = {}) {
+export function acceptDispatchDirector(id, { pass = true, remark = '', date } = {}) {
   return updateDispatchHazardRecord(id, (row) => {
-    if (!isExtendedDispatchHazard(row) || row.rectifyStatus !== '待验收') return row
-    const reviewPass = (row.statusLogs || []).some((log) => log.action === '复查通过')
-    if (!reviewPass || row.directorAcceptanceDate) return row
-    const time = hazardNow()
+    if (row.currentNode !== '监理总监验收') return null
+    const time = date || hazardNow()
     const log = {
       action: pass ? '总监验收通过' : '总监验收不通过',
-      fromStatus: '待验收',
+      fromStatus: row.rectifyStatus,
       toStatus: pass ? '待复查' : '待整改',
       operator: row.director || '监理单位项目总监',
       operatorRole: '监理',
@@ -734,80 +774,43 @@ export function acceptDispatchDirector(id, { pass = true, remark = "" } = {}) {
   })
 }
 
-export function reviewDispatchHazard(id, { pass = true, remark = '', photos = [] } = {}) {
-  const list = readList(DISPATCH_HAZARD_KEY, buildSeedFromScreenHazards())
-  const index = list.findIndex((item) => item.id === id)
-  if (index < 0) return null
-  const row = emptyDispatchHazard(list[index])
-  if (row.rectifyStatus !== '待验收') return row
-  const now = hazardNow()
-  const log = {
-    action: pass ? '复查通过' : '复查不通过',
-    fromStatus: '待验收',
-    toStatus: pass ? '待复查' : '待整改',
-    operator: '监理单位',
-    operatorRole: DISPATCH_HAZARD_ACTOR_ROLES.SAFETY,
-    remark: remark || (pass ? '监理已复核整改结果，同意进入审批' : '整改不到位，退回继续整改'),
-    photos: Array.isArray(photos) ? photos : [],
-    time: now,
-  }
-  const next = emptyDispatchHazard({ ...row, rectifyStatus: log.toStatus, rectifyRemark: log.remark, rectifyPhotos: log.photos, statusLogs: [log, ...(row.statusLogs || [])] })
-  list[index] = next
-  writeList(DISPATCH_HAZARD_KEY, list)
-  return next
+export function reviewDispatchHazard(id, { pass = true, remark = '', photos = [], date } = {}) {
+  return updateDispatchHazardRecord(id, (row) => {
+    if (row.currentNode !== '监理工程师复核') return null
+    const status = pass ? (isExtendedDispatchHazard(row) ? '待验收' : '待复查') : '待整改'
+    const log = {
+      action: pass ? '复查通过' : '复查不通过', fromStatus: row.rectifyStatus, toStatus: status,
+      operator: row.reviewer || '监理单位', operatorRole: '监理', remark,
+      photos, time: date || hazardNow(),
+    }
+    return { rectifyStatus: status, statusLogs: appendStatusLog(row.statusLogs, log) }
+  })
 }
 
-/** 项目经理审批：待复查 → 已关闭（通过）/ 待整改（驳回）；兼容历史「待验收」直接关闭。 */
-export function approveDispatchHazard(id, { pass = true, remark = '', photos = [] } = {}) {
-  const list = readList(DISPATCH_HAZARD_KEY, buildSeedFromScreenHazards())
-  const index = list.findIndex((item) => item.id === id)
-  if (index < 0) return null
-  const row = emptyDispatchHazard(list[index])
-  if (!['待复查', '待验收'].includes(row.rectifyStatus)) return row
-    const extended = (String(row.hazardType) === 'quality' && String(row.hazardLevel) === 'A') || String(row.hazardLevel) === 'Ⅰ重大隐患'
-  if (pass && (row.statusLogs || []).some((log) => log.action === '审批通过')) return row
-  const now = hazardNow()
-  const reopen = pass && extended
-  const log = {
-    action: pass ? '审批通过' : '审批不通过',
-    fromStatus: row.rectifyStatus,
-    toStatus: !pass ? '待整改' : reopen ? '待复查' : '已关闭',
-    operator: '项目经理',
-    operatorRole: DISPATCH_HAZARD_ACTOR_ROLES.SAFETY,
-    remark: remark || (pass ? (reopen ? '审批通过，提交项目部长确认' : '资料齐全，同意关闭') : '退回继续整改'),
-    photos: Array.isArray(photos) ? photos : [],
-    time: now,
-  }
-  const next = emptyDispatchHazard({ ...row, rectifyStatus: log.toStatus, rectifyRemark: log.remark, rectifyPhotos: log.photos, statusLogs: [log, ...(row.statusLogs || [])] })
-  list[index] = next
-  writeList(DISPATCH_HAZARD_KEY, list)
-  return next
+export function approveDispatchHazard(id, { pass = true, remark = '', photos = [], date } = {}) {
+  return updateDispatchHazardRecord(id, (row) => {
+    if (row.currentNode !== '指挥部项目经理确认') return null
+    const status = pass ? (isExtendedDispatchHazard(row) ? '待复查' : '已关闭') : '待整改'
+    const log = {
+      action: pass ? '审批通过' : '审批不通过', fromStatus: row.rectifyStatus, toStatus: status,
+      operator: '项目经理', operatorRole: DISPATCH_HAZARD_ACTOR_ROLES.SAFETY, remark,
+      photos, time: date || hazardNow(),
+    }
+    return { rectifyStatus: status, statusLogs: appendStatusLog(row.statusLogs, log) }
+  })
 }
 
-/** 项目部长确认：仅扩展流程（质量A / Ⅰ重大）在审批通过后可用。 */
-export function confirmDispatchHazard(id, { pass = true, remark = '', photos = [] } = {}) {
-  const list = readList(DISPATCH_HAZARD_KEY, buildSeedFromScreenHazards())
-  const index = list.findIndex((item) => item.id === id)
-  if (index < 0) return null
-  const row = emptyDispatchHazard(list[index])
-  const extended = isExtendedDispatchHazard(row)
-  const approved = (row.statusLogs || []).some((log) => log.action === '审批通过')
-  if (!extended || row.rectifyStatus !== '待复查' || !approved) return row
-  const now = hazardNow()
-  const log = {
-    action: pass ? '确认通过' : '确认不通过',
-    fromStatus: '待复查',
-    toStatus: pass ? '已关闭' : '待整改',
-    operator: '项目部长',
-    operatorRole: '项目部长',
-    remark: remark || (pass ? '确认整改与验收结果，同意关闭' : '确认不通过，退回继续整改'),
-    photos: Array.isArray(photos) ? photos : [],
-    time: now,
-  }
-  const next = emptyDispatchHazard({ ...row, rectifyStatus: log.toStatus, statusLogs: [log, ...(row.statusLogs || [])] })
-  list[index] = next
-  writeList(DISPATCH_HAZARD_KEY, list)
-  return next
+export function confirmDispatchHazard(id, { pass = true, remark = '', photos = [], date } = {}) {
+  return updateDispatchHazardRecord(id, (row) => {
+    if (row.currentNode !== '项目部长确认') return null
+    const status = pass ? '已关闭' : '待整改'
+    const log = {
+      action: pass ? '确认通过' : '确认不通过', fromStatus: row.rectifyStatus, toStatus: status,
+      operator: '项目部长', operatorRole: '项目部长', remark,
+      photos, time: date || hazardNow(),
+    }
+    return { rectifyStatus: status, statusLogs: appendStatusLog(row.statusLogs, log) }
+  })
 }
 
 export function acceptDispatchHazard(id, payload = {}) {

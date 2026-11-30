@@ -251,20 +251,7 @@ function goBack() {
       </div>
     </template>
 
-    <div v-if="info.managerApproval" class="sc">
-      <div class="sct">指挥部项目经理确认</div>
-      <div class="rf"><label>审批人</label><span>{{ info.managerApproval.manager }}</span></div>
-      <div class="rf"><label>审批结果</label><span :style="{ color:info.managerApproval.status === '通过' ? '#34a853' : '#8f0045', fontWeight:600 }">{{ info.managerApproval.status }}</span></div>
-      <div v-if="info.managerApproval.date" class="rf"><label>审批日期</label><span>{{ info.managerApproval.date }}</span></div>
-      <div class="rf"><label>审批意见</label><span>{{ info.managerApproval.comment }}</span></div>
-    </div>
-    <div v-if="info.departmentConfirmation" class="sc">
-      <div class="sct">项目部长确认</div>
-      <div class="rf"><label>确认人</label><span>{{ info.departmentConfirmation?.actor || '--' }}</span></div>
-      <div class="rf"><label>确认结果</label><span>{{ info.departmentConfirmation?.status || '--' }}</span></div>
-      <div v-if="info.departmentConfirmation?.date" class="rf"><label>确认日期</label><span>{{ info.departmentConfirmation?.date }}</span></div>
-      <div v-if="info.departmentConfirmation?.comment" class="rf"><label>确认意见</label><span>{{ info.departmentConfirmation?.comment }}</span></div>
-    </div>
+    <!-- 指挥部项目经理确认、项目部长确认不再单独成块：其办理信息统一在下方「流程记录」中查看 -->
 
     <!-- ===== 原业务流程记录 ===== -->
     <div class="sc">

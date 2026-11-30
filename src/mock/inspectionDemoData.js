@@ -88,7 +88,7 @@ const NODE_EXAMPLE_SEEDS = [
   },
   {
     stage: 'contractorAcceptance',
-    status: '待整改',
+    status: '待验收',
     category: '质量',
     level: 'A',
     hazardCategory: '材料质量',
@@ -270,7 +270,7 @@ const HAZARD_SEED_PROJECTS = [
 ]
 
 /**
- * 作废审批中示例（T2 项目）：单据状态与流程节点保持原样，列表只多一个「作废中」标签。
+ * 作废审批中示例（T2 项目）：单据状态与流程节点保持原样，列表不显示，详情里加「作废中」标签。
  * 用于演示「申请作废后原状态不变、仅挂起」的口径。
  */
 function buildVoidPendingExample() {
@@ -296,7 +296,7 @@ function buildVoidPendingExample() {
     status: '待验收',
     issueCcPersons: '陈工（安全主管）、吴工（巡检员）',
     nodeExample: 'voidPending',
-    // 作废审批期间状态与当前节点都不变，只在列表/详情多加一个「作废中」标签。
+    // 作废审批期间状态与当前节点都不变，列表不显示，只在详情多加一个「作废中」标签。
     currentNode: '监理总监验收',
     voidRequest: {
       status: 'pending',

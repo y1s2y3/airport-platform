@@ -3,8 +3,7 @@ import {
   finishPersonalTodo,
   handleSubcontractorTodo,
   personalTodoStore,
-  DISPATCH_HAZARD_TODO_BIZ,
-  buildDispatchHazardProcessName,
+  upsertDispatchHazardTodo,
   isAsbuiltPmNode,
 } from '../../../mock/personalCenter.js'
 import { pmApprove, supervisorApprove } from '../../../mock/brand.js'
@@ -34,8 +33,9 @@ import {
 } from '../../../composables/useMobileRectification.js'
 import {
   submitDispatchHazardRectify,
-  acceptDispatchHazard,
-  rejectDispatchHazard,
+  acceptDispatchContractor,
+  acceptDispatchDirector,
+  confirmDispatchHazard,
   reviewDispatchHazard,
   approveDispatchHazard,
   resolveDispatchHazardPhotoName,
@@ -63,145 +63,53 @@ export function usePersonalTodoSubmit({ todo, todoId, goBack }) {
     }
   }
 
-  function enqueueDispatchHazardAcceptTodo(hazard) {
-    if (!hazard?.id) return
-    const exists = personalTodoStore.todos.some(
-      (item) =>
-        item.type === 'dispatch_hazard' &&
-        item.hazardId === hazard.id &&
-        item.bizType === DISPATCH_HAZARD_TODO_BIZ.ACCEPT,
-    )
-    if (exists) return
-    personalTodoStore.todos.unshift({
-      id: `todo-dispatch-hazard-accept-${hazard.id}-${Date.now()}`,
-      type: 'dispatch_hazard',
-      sourceLabel: '调度隐患',
-      category: 'COC调度',
-      bizType: DISPATCH_HAZARD_TODO_BIZ.ACCEPT,
-      hazardId: hazard.id,
-      processName: buildDispatchHazardProcessName(
-        hazard.description || hazard.id,
-        hazard.rectifyStatus || '待验收',
-      ),
-      applicant: hazard.rectifier || '整改人',
-      dept: '总包项目部',
-      applyTime: new Date().toLocaleString('zh-CN', { hour12: false }).replace(/\//g, '-'),
-      hazard: { ...hazard },
-      approvalFlow: [],
-    })
-  }
-
-  function submitDispatchHazardRectifyTodo(mergedHazard, dispatchHazardForm) {
+  function finishDispatchHazardTodo(hazard, handleLabel, message) {
     const row = todo.value
-    const hazard = mergedHazard
-    if (!row || !hazard?.id) return
-    if (!dispatchHazardForm.remark.trim()) return ElMessage.warning('请填写整改说明')
-    if (!dispatchHazardForm.photos.length) return ElMessage.warning('请上传至少一张整改照片')
-    const photos = dispatchHazardForm.photos
-      .map((item, index) => ({
-        name: item.name || resolveDispatchHazardPhotoName(item, index),
-        url: item.url || '',
-      }))
-      .filter((item) => item.name || item.url)
-    const result = submitDispatchHazardRectify(hazard.id, {
-      remark: dispatchHazardForm.remark.trim(),
-      photos,
-      operator: '当前用户',
-      operatorRole: '施工方',
-    })
-    if (!result || !['待验收', '待整改'].includes(result.rectifyStatus)) {
-      return ElMessage.warning('提交失败，请确认当前隐患仍为待整改')
-    }
-    if (result.rectifyStatus === '待验收' || result.currentNode === '施工单位项目经理验收') enqueueDispatchHazardAcceptTodo(result)
-    afterSubmit('提交整改', '整改已提交，已生成验收待办')
+    row.hazard = hazard
+    finishPersonalTodo(todoId.value, handleLabel)
+    upsertDispatchHazardTodo(hazard)
+    ElMessage.success(message)
+    goBack()
   }
 
-  /** 调度隐患办理：待验收 → 监理复查；待复查 → 项目经理审批（与巡检流程一致）。 */
-  function submitDispatchHazardAcceptTodo(mergedHazard, dispatchHazardForm) {
-    const hazard = mergedHazard
+  function submitDispatchHazardRectifyTodo(hazard, form) {
     if (!todo.value || !hazard?.id) return
-    const stage = hazard.currentNode === '施工单位项目经理验收'
-      ? 'contractor'
-      : hazard.currentNode === '监理单位项目总监验收'
-        ? 'director'
-        : hazard.rectifyStatus === '待复查'
-          ? (hazard.currentNode === '项目部长确认' ? 'confirm' : 'approve')
-          : 'review'
-    const stageName = ({ contractor: '施工经理验收', director: '总监验收', confirm: '项目部长确认', approve: '审批', review: '复查' })[stage]
-    if (!dispatchHazardForm.remark.trim()) return ElMessage.warning(`请填写${stageName}意见`)
-    const pass = dispatchHazardForm.decision === 'pass'
-    if (pass) {
-      const remark = dispatchHazardForm.remark.trim() || (stage === 'review' ? '整改到位，监理复查通过，提交项目经理审批' : stage === 'confirm' ? '确认整改与验收结果，同意关闭' : '资料齐全，审批通过')
-      const result = stage === 'contractor'
-        ? acceptDispatchContractor(hazard.id, { pass: true, remark })
-        : stage === 'director'
-          ? acceptDispatchDirector(hazard.id, { pass: true, remark })
-          : stage === 'review'
-            ? reviewDispatchHazard(hazard.id, { pass: true, remark })
-            : stage === 'confirm'
-              ? confirmDispatchHazard(hazard.id, { pass: true, remark })
-              : approveDispatchHazard(hazard.id, { pass: true, remark })
-      const expected = stage === 'contractor' ? '待验收' : stage === 'director' ? '待复查' : stage === 'review' ? '待复查' : stage === 'confirm' ? '已关闭' : (result?.rectifyStatus === '待复查' ? '待复查' : '已关闭')
-      if (!result || result.rectifyStatus !== expected) {
-        return ElMessage.warning('办理失败，请确认当前隐患状态未变化')
-      }
-      if (stage === 'contractor') {
-        enqueueDispatchHazardAcceptTodo(result)
-        afterSubmit('施工经理验收通过', '施工经理验收通过，已生成监理复核待办')
-        return
-      }
-      if (stage === 'director') {
-        enqueueDispatchHazardAcceptTodo(result)
-        afterSubmit('总监验收通过', '总监验收通过，已生成项目经理审批待办')
-        return
-      }
-      if (stage === 'review') {
-        enqueueDispatchHazardAcceptTodo(result)
-        afterSubmit('复查通过', '复查通过，已生成项目经理审批待办')
-        return
-      }
-      if (stage === 'confirm') {
-        afterSubmit('确认通过', '项目部长确认通过，隐患已关闭')
-        return
-      }
-      if (result?.rectifyStatus === '待复查') {
-        enqueueDispatchHazardAcceptTodo(result)
-        afterSubmit('审批通过', '审批通过，已生成项目部长确认待办')
-        return
-      }
-      afterSubmit('审批通过', '审批通过，隐患已关闭')
-      return
-    }
-    const result = stage === 'contractor'
-      ? acceptDispatchContractor(hazard.id, { pass: false, remark: dispatchHazardForm.remark.trim() })
-      : stage === 'director'
-        ? acceptDispatchDirector(hazard.id, { pass: false, remark: dispatchHazardForm.remark.trim() })
-        : stage === 'review'
-          ? reviewDispatchHazard(hazard.id, { pass: false, remark: dispatchHazardForm.remark.trim() })
-          : stage === 'confirm'
-            ? confirmDispatchHazard(hazard.id, { pass: false, remark: dispatchHazardForm.remark.trim() })
-            : approveDispatchHazard(hazard.id, { pass: false, remark: dispatchHazardForm.remark.trim() })
-    if (!result || result.rectifyStatus !== '待整改') {
-      return ElMessage.warning('驳回失败，请确认当前隐患状态未变化')
-    }
-    personalTodoStore.todos.unshift({
-      id: `todo-dispatch-hazard-rectify-${result.id}-${Date.now()}`,
-      type: 'dispatch_hazard',
-      sourceLabel: '调度隐患',
-      category: 'COC调度',
-      bizType: DISPATCH_HAZARD_TODO_BIZ.RECTIFY,
-      hazardId: result.id,
-      processName: buildDispatchHazardProcessName(
-        result.description || result.id,
-        result.rectifyStatus || '待整改',
-      ),
-      applicant: '指挥部安质部',
-      dept: '指挥部安质部',
-      applyTime: new Date().toLocaleString('zh-CN', { hour12: false }).replace(/\//g, '-'),
-      hazard: { ...result },
-      approvalFlow: [],
+    if (!form.processDate) return ElMessage.warning('请选择整改日期')
+    if (!form.remark.trim()) return ElMessage.warning('请填写整改说明')
+    if (!form.photos.length) return ElMessage.warning('请上传至少一张整改照片')
+    const photos = form.photos.map((item, index) => ({
+      name: item.name || resolveDispatchHazardPhotoName(item, index),
+      url: item.url || '',
+    }))
+    const result = submitDispatchHazardRectify(hazard.id, {
+      date: form.processDate, remark: form.remark.trim(), photos,
+      operator: hazard.rectifier || '施工方用户', operatorRole: '施工方',
     })
-    afterSubmit(stage === 'review' ? '复查驳回' : stage === 'confirm' ? '确认不通过' : '审批不通过', '已退回整改，已重新生成整改待办')
+    if (!result) return ElMessage.warning('提交失败，请确认当前隐患仍为待整改')
+    finishDispatchHazardTodo(result, '提交整改', '整改已提交，已生成' + result.currentNode + '待办')
+  }
+
+  function submitDispatchHazardAcceptTodo(hazard, form) {
+    if (!todo.value || !hazard?.id) return
+    const handleStage = {
+      施工单位项目经理验收: acceptDispatchContractor,
+      监理工程师复核: reviewDispatchHazard,
+      监理总监验收: acceptDispatchDirector,
+      指挥部项目经理确认: approveDispatchHazard,
+      项目部长确认: confirmDispatchHazard,
+    }[hazard.currentNode]
+    if (!handleStage) return ElMessage.warning('办理失败，请确认当前隐患节点未变化')
+    if (!form.processDate) return ElMessage.warning('请选择办理日期')
+    const remark = form.remark.trim()
+    if (!remark) return ElMessage.warning('请填写办理意见')
+    const pass = form.decision === 'pass'
+    const result = handleStage(hazard.id, { pass, remark, date: form.processDate })
+    if (!result) return ElMessage.warning('办理失败，请确认当前隐患节点未变化')
+    const handleLabel = hazard.currentNode + (pass ? '通过' : '不通过')
+    const message = result.rectifyStatus === '已关闭'
+      ? '办理完成，隐患已关闭'
+      : '办理完成，已生成' + result.currentNode + '待办'
+    finishDispatchHazardTodo(result, handleLabel, message)
   }
   function submitProcessReport(reportForm) {
     if (!reportForm.penaltyClause.trim()) return ElMessage.warning('请填写条款')

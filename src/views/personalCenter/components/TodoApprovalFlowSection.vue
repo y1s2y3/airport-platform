@@ -9,6 +9,7 @@ defineProps({
 function flowType(status) {
   if (status === 'done') return 'success'
   if (status === 'current') return 'primary'
+  if (status === 'reject') return 'danger'
   return 'info'
 }
 </script>

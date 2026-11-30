@@ -2,6 +2,12 @@ import { buildInspectionTaskNo } from '../config/inspectionManagement.js'
 import { getConfiguredPersonLabel, getProjectInspectorLabel, getProjectRectifierLabel, getProjectReviewerLabel, getProjectApproverLabel } from '../composables/useInspectionPersonConfig.js'
 import { workflowSteps, rectifyNamePrefix, rectificationProcessName, INSPECTION_VOID_APPROVER } from '../utils/inspectionRectificationWorkflow.js'
 
+const INSPECTION_COPY_EXAMPLE_ID = 'inspection-example-safety-done-closed'
+
+export function isInspectionCopyExample(record) {
+  return record?.workflowExample && record.id === INSPECTION_COPY_EXAMPLE_ID
+}
+
 /** 个人中心只展示这 8 个整改流程示例名称。 */
 export const INSPECTION_WORKFLOW_EXAMPLE_NAMES = [
   ...[['rectify'], ['contractorAcceptance'], ['review'], ['directorAcceptance'], ['approval'], ['departmentConfirmation']].map(([key]) => rectificationProcessName({ inspectionCategory: '质量', hazardLevel: 'A' }, key)),
@@ -26,7 +32,7 @@ export function createInspectionWorkflowExamples() {
     { key: 'other-major', category: '其他', level: 'Ⅰ重大隐患', stages: ['departmentConfirmation'], hazardCategory: '现场通行', hazard: '重大隐患演示：施工通道存在重大通行隐患', requirement: '封控相关通道、消除隐患，验收后恢复通行。' },
     { key: 'quality-a-done', category: '质量', level: 'A', closed: true, hidden: true, hazardCategory: '结构实体质量', hazard: '跑道道面平整度复测合格，整改资料已完成归档', requirement: '补齐整改与各级验收资料，完成审批并关闭整改单（仅补已办记录）。' },
     { key: 'safety-done', category: '安全', level: 'Ⅲ一般隐患', closed: true, hidden: true, hazardCategory: '临边洞口', hazard: '跑道施工区域临边防护栏杆已加固并复核', requirement: '完成整改、复核与审批并关闭整改单（仅补已办记录）。' },
-    { key: 'void-approval', category: '安全', level: 'Ⅲ一般隐患', stages: ['voidApproval'], voidPending: true, hazardCategory: '临边洞口', hazard: '作废审批演示：同一处临边防护隐患被重复登记', requirement: '经现场复核为重复登记，申请作废本整改单。' },
+    { key: 'void-approval', category: '安全', level: 'Ⅲ一般隐患', stages: ['voidApproval'], voidPending: true, hazardCategory: '临边洞口', hazard: '跑道施工通道临边防护栏杆连接松动', requirement: '加固栏杆连接节点，完成后提交整改照片。' },
     { key: 'other-done', category: '其他', level: 'Ⅲ一般隐患', closed: true, hidden: true, hazardCategory: '现场通行', hazard: '施工临时通道指引标识已补齐并复核', requirement: '完成整改、复核与审批并关闭整改单（仅补已办记录）。' },
   ]
   return cases.flatMap((example, groupIndex) => {
@@ -69,6 +75,10 @@ export function createInspectionWorkflowExamples() {
     const steps = workflowSteps(base)
     return (example.closed ? ['closed'] : (example.stages || steps.map(step => step.key))).map((stage, stageIndex) => {
       const record = { ...base, id: `inspection-example-${example.key}-${stage}`, rectifyNo: `ZG${day(-2).replaceAll('-', '')}${groupIndex + 1}${String(stageIndex + 1).padStart(2, '0')}`, workflowHistory: [], exampleHidden: Boolean(example.hidden), exampleAllowedProcessNames: INSPECTION_WORKFLOW_EXAMPLE_NAMES }
+      if (isInspectionCopyExample(record)) {
+        record.issueCcPersons = 'COC调度室'
+        record.completionCcPersons = 'COC调度室'
+      }
       const currentIndex = example.closed ? steps.length : steps.findIndex(step => step.key === stage)
       for (const [index, step] of steps.entries()) {
         if (index >= currentIndex) break

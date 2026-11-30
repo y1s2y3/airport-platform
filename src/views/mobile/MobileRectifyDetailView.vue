@@ -3,13 +3,13 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getVisibleMobileRectification } from '../../composables/useMobileRectification'
 import { useMobileRouteBase } from '../../composables/useMobileRouteBase'
-import { rectifyDepartmentConfirmInfo, rectifyManagerConfirmInfo, rectifyRectificationRounds, rectifyReviewRounds } from '../../composables/useInspectionRectifySections'
+import { rectifyRectificationRounds, rectifyReviewRounds } from '../../composables/useInspectionRectifySections'
 import MobileRectifyBasicInfo from '../../components/MobileRectifyBasicInfo.vue'
 import InspectionPhotoList from '../../components/InspectionPhotoList.vue'
 import { getInspectionTaskForRectification } from '../../mock/mobileInspectionTasks'
 import { getInspectionTaskPhotos } from '../../utils/inspectionTaskPhotos'
 
-import { workflowFlowRecords, currentWorkflowStep } from '../../utils/inspectionRectificationWorkflow'
+import { workflowFlowRecords } from '../../utils/inspectionRectificationWorkflow'
 import { canDeleteInspectionRectification } from '../../utils/inspectionWorkflowIdentity'
 import { confirmInspectionVoidDelete } from '../../composables/useInspectionVoidDelete'
 
@@ -22,8 +22,6 @@ const missing = computed(() => !record.value)
 onMounted(() => document.querySelector('.page-viewport')?.scrollTo({ top: 0 }))
 
 const statusText = computed(() => record.value?.status || '--')
-const managerConfirm = computed(() => rectifyManagerConfirmInfo(record.value))
-const departmentConfirm = computed(() => rectifyDepartmentConfirmInfo(record.value, currentWorkflowStep(record.value)?.key))
 
 const flowRecords = computed(() => workflowFlowRecords(record.value).map(item => ({ ...item, action: item.a, date: item.d, detail: item.dt, current: item.cur })))
 
@@ -108,25 +106,7 @@ function goBack() {
         </div>
       </div>
 
-      <div v-if="managerConfirm" class="sc">
-        <div class="sct">{{ managerConfirm.label }}</div>
-        <div class="ic">
-        <div class="ir"><span class="il">确认人</span><span>{{ managerConfirm.person }}</span></div>
-        <div class="ir"><span class="il">确认结果</span><span :class="managerConfirm.passed ? 'pass' : 'pending'">{{ managerConfirm.result }}</span></div>
-        <div class="ir"><span class="il">确认日期</span><span>{{ managerConfirm.date || '--' }}</span></div>
-        <div class="ir"><span class="il">确认意见</span><span>{{ managerConfirm.comment }}</span></div>
-        </div>
-      </div>
-
-      <div v-if="departmentConfirm" class="sc">
-        <div class="sct">项目部长确认</div>
-        <div class="ic">
-        <div class="ir"><span class="il">确认人</span><span>{{ departmentConfirm.person }}</span></div>
-        <div class="ir"><span class="il">确认结果</span><span :class="departmentConfirm.result === '通过' ? 'pass' : 'pending'">{{ departmentConfirm.result }}</span></div>
-        <div class="ir"><span class="il">确认日期</span><span>{{ departmentConfirm.date || '--' }}</span></div>
-        <div class="ir"><span class="il">确认意见</span><span>{{ departmentConfirm.comment || '--' }}</span></div>
-        </div>
-      </div>
+      <!-- 指挥部项目经理确认、项目部长确认不再单独成块：办理信息统一在下方「流程记录」中查看 -->
 
       <div class="sc">
         <button type="button" class="sct colps" :aria-expanded="!flowCollapsed" @click="flowCollapsed = !flowCollapsed">

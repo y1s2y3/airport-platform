@@ -2,7 +2,7 @@ import { SHOW_HAZARD_SAMPLING } from '../config/hazardSamplingVisibility.js'
 /**
  * 个人中心 · 待办/已办/发起/抄送/通知 Mock（含共享响应式列表）
  */
-import { dispatchHazardCurrentNode } from '../utils/dispatchHazardStorage.js'
+import { dispatchHazardCurrentNode, dispatchHazardFlowRecords, ensureDispatchHazardProcessExamples, getDispatchHazard } from '../utils/dispatchHazardStorage.js'
 
 import { reactive } from 'vue'
 import { nowStr } from '../utils/datetime.js'
@@ -50,9 +50,10 @@ import { INSPECTION_DEMO_TODAY } from './inspectionDemoData.js'
 import { isInspectionRectificationOverdue } from '../utils/inspectionLedgerDates.js'
 import { listInspectionHazards } from './inspectionHazardQuery.js'
 import { mobileInspectionTasks, registerInspectionTaskListener, inspectionSeedTaskIds } from './mobileInspectionTasks.js'
-import { submitRectification, registerInspectionWorkflowListener, mobileRectificationRecords, ensureInspectionWorkflowExamples, getMobileRectification } from '../composables/useMobileRectification.js'
+import { submitRectification, registerInspectionWorkflowListener, mobileRectificationRecords, ensureInspectionWorkflowExamples, ensureInspectionVoidDemo, getMobileRectification } from '../composables/useMobileRectification.js'
 import { workflowSteps, currentWorkflowStep, rectificationProcessName, workflowApprovalRecords, rectificationCopyEvents, inspectionVoidRequests, isVoidWorkflowLog } from '../utils/inspectionRectificationWorkflow.js'
-import { canExecuteInspectionStep, isInspectionCopyRecipient, isInspectionRecordInitiator, isInspectionVoidApprover } from '../utils/inspectionWorkflowIdentity'
+import { isInspectionCopyExample } from './inspectionWorkflowExamples.js'
+import { canExecuteInspectionStep, isInspectionCopyRecipient, isInspectionRecordInitiator, isInspectionVoidApprover, signedInInspectionUser } from '../utils/inspectionWorkflowIdentity'
 import { listSamplingTaskNotices, SAMPLING_NOTICE_MODULE, updateSamplingNoticeStatus } from './hazardSamplingNotices.js'
 import { webLoginAccount } from './webSession.js'
 import {
@@ -145,7 +146,7 @@ export function buildSampleProcessName(bizLabel, title) {
 }
 
 export function buildDispatchHazardProcessName(description, status) {
-  const node = dispatchHazardCurrentNode(typeof status === 'string' ? status : status?.rectifyStatus)
+  const node = dispatchHazardCurrentNode(status)
   return `调度隐患·${clipProcessBizLabel(description)}-${node}`
 }
 
@@ -165,60 +166,17 @@ export function buildPenaltyProcessName(content) {
   return `处罚单·${clipProcessBizLabel(content, 30)}`
 }
 
+export function resolveDispatchHazardProcessRecord(todo) {
+  if (todo?.type !== 'dispatch_hazard') return null
+  if (todo.handleTime && todo.hazard?.statusLogs?.length) return todo.hazard
+  return getDispatchHazard(todo.hazardId) || todo.hazard || null
+}
+
 export function buildDispatchHazardApprovalFlow(todo) {
-  const applyTime = todo?.applyTime || ''
-  const hazard = todo?.hazard || {}
-  const isAccept = todo?.bizType === DISPATCH_HAZARD_TODO_BIZ.ACCEPT
-  if (isAccept) {
-    return [
-      {
-        title: '问题截图登记隐患',
-        time: hazard.uploadTime || applyTime,
-        user: '系统',
-        remark: '已生成调度隐患',
-        status: 'done',
-      },
-      {
-        title: '提交整改',
-        time: applyTime,
-        user: hazard.rectifier || '整改人',
-        remark: hazard.rectifyRemark || '已提交整改结果',
-        status: 'done',
-      },
-      {
-        title: '安质部验收',
-        time: '',
-        user: '当前用户',
-        remark: '待验收',
-        status: 'current',
-      },
-      { title: '办结关闭', time: '', user: '系统', remark: '', status: 'pending' },
-    ]
-  }
-  return [
-    {
-      title: '问题截图登记隐患',
-      time: hazard.uploadTime || applyTime,
-      user: '系统',
-      remark: '已生成调度隐患',
-      status: 'done',
-    },
-    {
-      title: '提交整改',
-      time: '',
-      user: '当前用户',
-      remark: '待整改',
-      status: 'current',
-    },
-    {
-      title: '安质部验收',
-      time: '',
-      user: '安质部',
-      remark: '',
-      status: 'pending',
-    },
-    { title: '办结关闭', time: '', user: '系统', remark: '', status: 'pending' },
-  ]
+  return dispatchHazardFlowRecords(resolveDispatchHazardProcessRecord(todo)).map(row => ({
+    title: row.label, time: row.date, user: row.actor, remark: row.comment,
+    status: row.current ? 'current' : row.rejected ? 'reject' : 'done',
+  }))
 }
 
 /** 按业务状态生成审批过程 */
@@ -2032,6 +1990,47 @@ export const personalTodoStore = reactive({
 export const personalTodos = personalTodoStore.todos
 export const personalDone = personalTodoStore.done
 
+const dispatchHazardTodoSeeds = personalTodoStore.todos.filter(row => row.type === 'dispatch_hazard')
+const dispatchHazardDemoIds = new Set(dispatchHazardTodoSeeds.map(row => row.hazardId))
+const dispatchHazardProcessTemplates = dispatchHazardTodoSeeds
+  .filter(row => row.hazardId.startsWith('DHZ-DEMO-APPROVE-'))
+  .map(row => ({ ...row.hazard, ...(row.hazardId === 'DHZ-DEMO-APPROVE-2' ? { hazardLevel: 'A' } : {}) }))
+
+export function upsertDispatchHazardTodo(hazard) {
+  if (!hazard?.id || hazard.rectifyStatus === '已关闭') return
+  const existing = personalTodoStore.todos.find(row => row.type === 'dispatch_hazard' && row.hazardId === hazard.id)
+  const isRectify = hazard.currentNode === '施工单位整改'
+  const seed = dispatchHazardTodoSeeds.find(item => item.hazardId === hazard.id)
+  const fields = {
+    type: 'dispatch_hazard', sourceLabel: '调度隐患', category: 'COC调度',
+    bizType: isRectify ? DISPATCH_HAZARD_TODO_BIZ.RECTIFY : DISPATCH_HAZARD_TODO_BIZ.ACCEPT,
+    hazardId: hazard.id, hazard,
+    processName: buildDispatchHazardProcessName(hazard.description || hazard.id, hazard),
+    applicant: hazard.registrant || seed?.applicant || 'COC调度室',
+    dept: hazard.projectName || seed?.dept || '调度中心',
+    applyTime: hazard.statusLogs?.[0]?.time || hazard.uploadTime || '',
+    approvalFlow: [],
+  }
+  if (existing) Object.assign(existing, fields)
+  else personalTodoStore.todos.unshift({
+    id: `todo-dispatch-hazard-${hazard.id}-${hazard.statusLogs?.length || 0}`, ...fields,
+  })
+}
+
+export function ensurePersonalDispatchHazardExamples() {
+  const rows = ensureDispatchHazardProcessExamples(dispatchHazardProcessTemplates)
+  const seen = new Set()
+  for (const row of rows) {
+    if ((!dispatchHazardDemoIds.has(row.id) && !row.id.startsWith('DHZ-FLOW-')) || seen.has(row.id)) continue
+    seen.add(row.id)
+    if (row.rectifyStatus === '已关闭') {
+      const index = personalTodoStore.todos.findIndex(item => item.type === 'dispatch_hazard' && item.hazardId === row.id)
+      if (index >= 0) personalTodoStore.todos.splice(index, 1)
+    } else upsertDispatchHazardTodo(row)
+  }
+}
+
+
 /* ---------------- 待办转交（全模块通用） ---------------- */
 const TODO_TRANSFER_KEY = 'airport-todo-transfers-v1'
 
@@ -2061,16 +2060,13 @@ export function getTodoTransfer(todoId) {
 /** 当前用户可见的待办（转交后原用户不可见、被转交用户可见） */
 export function applyTodoTransfers(rows = [], operator = dispatchTaskOperator()) {
   const map = readTodoTransfers()
-  const operatorId = operator?.id || ''
-  const operatorName = operator?.name || ''
-  const operatorLabel = operator?.label || ''
   return (Array.isArray(rows) ? rows : [])
     .filter((row) => {
       const transfer = map[row?.id]
       if (!transfer || !transfer.toUserName) return true
+      const user = row.type === 'inspection' ? signedInInspectionUser() : operator
       const recipients = [transfer.toUserId, transfer.toUserName].filter(Boolean)
-      return recipients.includes(operatorId) || recipients.includes(operatorName) || recipients.includes(operatorLabel)
-        || !operatorId
+      return !user?.id || [user.id, user.name, user.label].some(value => recipients.includes(value))
     })
     .map((row) => {
       const transfer = map[row?.id]
@@ -2495,20 +2491,6 @@ export function markWarningCenterDisposed(laborWarningId, handler = '张明') {
 
 /** 抄送我的 */
 export const personalCc = reactive([
-  ...(() => {
-    const record = mobileRectificationRecords.find(item => item.id === 'inspection-example-safety-approval')
-    if (!record) return []
-    return [{
-      id: 'inspection-rectification-cc-example',
-      type: 'inspection_rectification_cc', inspectionCopyExample: true,
-      sourceLabel: '巡检管理', category: '巡检管理', bizType: '整改单抄送',
-      processName: '隐患整改·整改单抄送示例',
-      rectifyId: record.id, projectName: record.project,
-      applicant: record.inspector, readStatus: '未读',
-      applyTime: record.issuedAt, endTime: record.closeDate || '',
-      detail: JSON.parse(JSON.stringify(record)),
-    }]
-  })(),
   {
     id: 'cc-1',
     type: 'qm_inspect',
@@ -2557,11 +2539,42 @@ export const personalCc = reactive([
   },
 ])
 
+export function isDispatchTaskReplyExample(row) {
+  return row.type === 'dispatch_notice' && row.taskId?.startsWith('GZ-REPLY-DEMO-')
+}
+
+export function inspectionProcessHint(row) {
+  if (row.type !== 'inspection') return ''
+  return [row.detail?.inspectionCategory, row.detail?.hazardLevel, row.detail?.currentNode].filter(Boolean).join(' · ')
+}
+
+export function matchesPersonalProcessName(row, keyword, extraFields = []) {
+  const normalize = value => value.replaceAll('复查', '复核')
+  const fields = [
+    row.processName, row.handleLabel, row.rectifyNo || row.detail?.rectifyNo, row.from, row.to,
+    inspectionProcessHint(row), row.type === 'inspection' ? row.inspectionBizType : '',
+    ...extraFields,
+  ]
+  return normalize(fields.filter(Boolean).join(' ')).includes(normalize(keyword))
+}
+
+export function listPersonalCenterTodos() {
+  const operator = dispatchTaskOperator()
+  const rows = listLaborPersonalTodos().filter(row => taskProcessVisible(row, operator))
+  return prioritizeStageExamples(applyTodoTransfers(rows, operator))
+}
+
+export function listPersonalCenterDone() {
+  const operator = dispatchTaskOperator()
+  const rows = listLaborPersonalDone().filter(row => taskProcessVisible(row, operator))
+  return [...rows.filter(isDispatchTaskReplyExample), ...rows.filter(row => !isDispatchTaskReplyExample(row))]
+}
+
 /**
  * 待办排序：COC 任务单优先；巡检整改各流程节点各保留一条靠前，
  * 避免同类示例过多把某个节点（如施工方项目经理验收）挤到第 2 页。
  */
-export function prioritizeStageExamples(rows = []) {
+function prioritizeStageExamples(rows = []) {
   const taskRows = rows.filter((row) => row.type === 'dispatch_notice')
   const others = rows.filter((row) => row.type !== 'dispatch_notice')
   const seen = new Set()
@@ -2652,7 +2665,9 @@ export function finishPersonalTodo(id, handleLabel) {
   if (idx < 0) return null
   const [row] = personalTodoStore.todos.splice(idx, 1)
   const now = nowStr()
-  const flow = row.type === 'inspection' && Array.isArray(row.approvalFlow)
+  const flow = row.type === 'dispatch_hazard'
+    ? buildDispatchHazardApprovalFlow({ ...row, handleTime: now })
+    : row.type === 'inspection' && Array.isArray(row.approvalFlow)
     ? row.approvalFlow.map((step) => ({ ...step }))
     : Array.isArray(row.approvalFlow)
     ? row.approvalFlow.map((step) =>
@@ -2680,20 +2695,6 @@ export function finishPersonalTodo(id, handleLabel) {
           },
           { title: '办结关闭', time: now, user: '系统', remark: '流程已关闭', status: 'done' },
         ]
-      : row.type === 'dispatch_hazard'
-        ? [
-            ...buildDispatchHazardApprovalFlow(row)
-              .filter((s) => s.status === 'done')
-              .map((s) => ({ ...s })),
-            {
-              title: handleLabel || '已处理',
-              time: now,
-              user: '当前用户',
-              remark: handleLabel || '',
-              status: 'done',
-            },
-            { title: '办结关闭', time: now, user: '系统', remark: '流程已关闭', status: 'done' },
-          ]
       : []
   personalTodoStore.done.unshift({
     id: `done-${row.id}-${Date.now()}`,
@@ -2710,6 +2711,8 @@ export function finishPersonalTodo(id, handleLabel) {
     detail: row.detail,
     penalty: row.penalty,
     penaltyId: row.penaltyId,
+    hazardId: row.hazardId,
+    hazard: row.hazard,
     bizStatus: row.bizStatus,
     brandApplicationId: row.brandApplicationId,
     brandNode: row.brandNode,
@@ -4288,8 +4291,11 @@ export function listLaborPersonalStarted() {
 }
 
 export function listLaborPersonalCc() {
-  return personalCc.filter(row => inspectionHistoryVisible(row, 'cc')
-    && (row.type !== 'inspection_rectification_cc' || isInspectionCopyRecipient(row.recipient, row.detail?.projectId || row.detail?.project_id)))
+  return personalCc.filter(row => inspectionHistoryVisible(row, 'cc') && (
+    row.type !== 'inspection_rectification_cc'
+    || isInspectionCopyExample(row.detail)
+    || isInspectionCopyRecipient(row.recipient, row.detail?.projectId || row.detail?.project_id)
+  ))
 }
 /** 质量验评：个人中心待办（提交报验 / 一级通过后推进） */
 let qmInspectTodoSeq = 100
@@ -4414,7 +4420,12 @@ function syncInspectionWorkflowTodo(record, handledStep = null) {
         copied = { id, type: 'inspection_rectification_cc', sourceLabel: '巡检管理', category: '巡检管理', bizType: '整改单抄送', rectifyId: record.id, recipient, readStatus: '未读', applyTime: event.date }
         personalCc.unshift(copied)
       }
-      Object.assign(copied, { processName: event.title + ' · ' + record.rectifyNo, projectName: record.project, applicant: record.inspector || record.applicant, detail: JSON.parse(JSON.stringify(record)) })
+      Object.assign(copied, {
+        processName: event.title + ' · ' + record.rectifyNo,
+        projectName: record.project,
+        applicant: record.inspector || record.applicant,
+        detail: record,
+      })
     }
   }
   const related = personalTodoStore.todos.filter(item => item.rectifyId === record.id && (item.liveInspectionWorkflow || handledStep?.voidRequest))
@@ -4433,8 +4444,9 @@ function syncInspectionWorkflowTodo(record, handledStep = null) {
   const detail = JSON.parse(JSON.stringify({
     ...record, voidRequest: undefined, workflowHistory: (record.workflowHistory || []).filter(log => !isVoidWorkflowLog(log)),
   }))
-  const processName = record.deletion
-    ? `隐患整改 · ${record.rectifyNo}`
+  const voidRequests = inspectionVoidRequests(record)
+  const processName = record.deletion || voidRequests.length
+    ? ['隐患整改', record.rectifyNo].filter(Boolean).join(' · ')
     : record.rectifyProcessName && record.rectifyProcessName !== '整改单作废审批'
       ? record.rectifyProcessName
       : `隐患整改·${record.hazard}`
@@ -4457,7 +4469,7 @@ function syncInspectionWorkflowTodo(record, handledStep = null) {
     status: record.status === '已作废' ? '已作废' : step ? '审批中' : '已通过',
     endTime: record.closeDate || '',
   })
-  syncInspectionVoidProcesses(record, base, detail)
+  syncInspectionVoidProcesses(record, base, detail, voidRequests)
 }
 registerInspectionWorkflowListener(syncInspectionWorkflowTodo)
 
@@ -4467,15 +4479,14 @@ function upsertInspectionProcess(list, id, fields) {
   else list.unshift({ id, ...fields })
 }
 
-function syncInspectionVoidProcesses(record, base, recordDetail = {}) {
-  const requests = inspectionVoidRequests(record)
+function syncInspectionVoidProcesses(record, base, recordDetail, requests) {
   for (const [index, request] of requests.entries()) {
     const sequence = index + 1
     const suffix = sequence === 1 ? record.id : record.id + '-' + sequence
     const status = { pending: '审批中', approved: '已通过', rejected: '已驳回' }[request.status]
     const item = {
       ...base, voidProcess: true, voidSequence: sequence,
-      processName: '整改单作废审批 · ' + record.rectifyNo,
+      processName: ['整改单作废审批', record.rectifyNo].filter(Boolean).join(' · '),
       inspectionBizType: '作废审批', bizType: '作废审批',
       applicant: request.applicant, applyTime: request.requestedAt,
       status, endTime: request.decidedAt || '',
@@ -4509,6 +4520,7 @@ function syncInspectionVoidProcesses(record, base, recordDetail = {}) {
 
 /** 进入或搜索原型示例时补齐可办理节点，避免热更新期间投影遗漏。 */
 export function ensurePersonalInspectionExamples() {
+  ensureInspectionVoidDemo('hq')
   for (const record of ensureInspectionWorkflowExamples()) {
     const stage = currentWorkflowStep(record)?.key
     if (!personalTodoStore.todos.some(item => item.liveInspectionWorkflow && item.rectifyId === record.id && item.expectedWorkflowStage === stage)) syncInspectionWorkflowTodo(record)

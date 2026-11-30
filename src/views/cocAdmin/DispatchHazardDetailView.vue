@@ -1,12 +1,9 @@
 <script setup>
-import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DispatchHazardDetailContent from '../../components/hazard/DispatchHazardDetailContent.vue'
-import { getDispatchHazards } from '../../utils/dispatchHazardStorage.js'
 
 const route = useRoute()
 const router = useRouter()
-const record = computed(() => getDispatchHazards().find((item) => item.id === route.params.id) || null)
 
 function goBack() {
   if (route.query.from === 'summary') router.push('/hazard-issues/summary')
@@ -21,7 +18,7 @@ function goBack() {
       <h2>调度隐患详情</h2>
     </div>
 
-    <DispatchHazardDetailContent :record="record" />
+    <DispatchHazardDetailContent :record-id="String(route.params.id || '')" />
   </div>
 </template>
 

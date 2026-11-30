@@ -1,25 +1,26 @@
 <script setup>
 import { normalizeFlowNodeName } from '../../config/hazardFlowNodes.js'
-import { dispatchApprovalPassed, getDispatchHazardDetailLogs } from '../../utils/dispatchHazardDetailLogs.js'
+import { getDispatchHazardDetailLogs } from '../../utils/dispatchHazardDetailLogs.js'
 import { computed } from 'vue'
 import {
   dispatchHazardFlowRecords,
+  getDispatchHazard,
   resolveDispatchHazardPhotoSrc,
   resolveDispatchHazardPhotoName,
 } from '../../utils/dispatchHazardStorage.js'
 
 const props = defineProps({
   record: { type: Object, default: null },
+  recordId: String,
   inScreen: Boolean,
   dark: Boolean,
+  embeddedInProcess: Boolean,
 })
-const record = computed(() => props.record)
+const record = computed(() => props.recordId ? getDispatchHazard(props.recordId) || props.record : props.record)
 const logs = computed(() => getDispatchHazardDetailLogs(record.value))
 const rectification = computed(() => logs.value.rectification)
 const review = computed(() => logs.value.review)
-const approval = computed(() => logs.value.approval)
-const confirmLog = computed(() => logs.value.confirmation)
-const flowRecords = computed(() => dispatchHazardFlowRecords(record.value))
+const flowRecords = computed(() => props.embeddedInProcess ? [] : dispatchHazardFlowRecords(record.value))
 
 const hazardTypeText = computed(() => ({ safety: '安全', quality: '质量', other: '其他' }[record.value?.hazardType] || '--'))
 const sourceTypeText = computed(() => ({ live: '实时', playback: '回放', meeting: '会议' }[record.value?.sourceType] || '--'))
@@ -37,14 +38,13 @@ const rectifyPhotos = computed(() => (record.value?.rectifyPhotos || []).map((ph
         <h4 class="card-title">基本信息</h4>
         <div class="grid">
           <div class="item"><label>项目名称</label><span>{{ record.projectName || '--' }}</span></div>
-          <div class="item"><label>来源</label><span>{{ record.source || '--' }}</span></div>
           <div class="item"><label>截图方式</label><span>{{ sourceTypeText }}</span></div>
           <div class="item"><label>摄像头</label><span>{{ record.cameraName || '--' }}</span></div>
           <div class="item"><label>监控点位</label><span>{{ record.cameraLocation || '--' }}</span></div>
           <div class="item"><label>整改人</label><span>{{ record.rectifier || '--' }}</span></div>
           <div class="item"><label>复查人</label><span>{{ record.reviewer || '--' }}</span></div>
           <div class="item"><label>整改期限</label><span>{{ record.hazardDeadline || '--' }}</span></div>
-          <div class="item"><label>处置状态</label><span>{{ record.rectifyStatus || '--' }}</span></div>
+          <div class="item"><label>整改状态</label><span>{{ record.rectifyStatus || '--' }}</span></div>
           <div class="item"><label>当前流程节点</label><span>{{ normalizeFlowNodeName(record.currentNode) || '--' }}</span></div>
           <div class="item"><label>下发整改单抄送人</label><span>{{ record.issueCcPersons || '--' }}</span></div>
           <div class="item"><label>整改完成抄送人</label><span>{{ record.completionCcPersons || '--' }}</span></div>
@@ -75,13 +75,13 @@ const rectifyPhotos = computed(() => (record.value?.rectifyPhotos || []).map((ph
         </div>
       </section>
 
-      <section class="card" v-if="rectification">
+      <section class="card" v-if="rectification || record.rectifyRemark || rectifyPhotos.length">
         <h4 class="card-title">整改信息</h4>
         <div class="text-row"><label>整改日期</label><span>{{ rectification?.time || '--' }}</span></div>
         <div class="text-row"><label>整改说明</label><span class="pre">{{ record.rectifyRemark || rectification?.remark || '--' }}</span></div>
-        <div class="photo-row" v-if="rectifyPhotos.length">
+        <div class="photo-row">
           <label>整改照片</label>
-          <div class="thumbs">
+          <div v-if="rectifyPhotos.length" class="thumbs">
             <el-image
               v-for="(photo, index) in rectifyPhotos"
               :key="photo.name + index"
@@ -95,6 +95,7 @@ const rectifyPhotos = computed(() => (record.value?.rectifyPhotos || []).map((ph
               :alt="photo.name"
             />
           </div>
+          <span v-else>--</span>
         </div>
       </section>
 
@@ -106,21 +107,7 @@ const rectifyPhotos = computed(() => (record.value?.rectifyPhotos || []).map((ph
         <div class="text-row"><label>复查意见</label><span class="pre">{{ review?.remark || '--' }}</span></div>
       </section>
 
-      <section class="card" v-if="approval">
-        <h4 class="card-title">审批信息</h4>
-        <div class="text-row"><label>审批日期</label><span>{{ approval?.time || '--' }}</span></div>
-        <div class="text-row"><label>审批结果</label><span>{{ dispatchApprovalPassed(approval) ? '通过' : '不通过' }}</span></div>
-        <div class="text-row"><label>审批人</label><span>{{ approval?.operator || '--' }}</span></div>
-        <div class="text-row"><label>审批意见</label><span class="pre">{{ approval?.remark || '--' }}</span></div>
-      </section>
-
-      <section class="card" v-if="confirmLog">
-        <h4 class="card-title">确认信息</h4>
-        <div class="text-row"><label>确认日期</label><span>{{ confirmLog?.time || '--' }}</span></div>
-        <div class="text-row"><label>确认结果</label><span>{{ confirmLog ? '通过' : '--' }}</span></div>
-        <div class="text-row"><label>确认人</label><span>{{ confirmLog?.operator || '--' }}</span></div>
-        <div class="text-row"><label>确认意见</label><span class="pre">{{ confirmLog?.remark || '--' }}</span></div>
-      </section>
+      <!-- 审批、确认等后续流程节点不再单独成块，统一在下方「流程记录」中查看 -->
 
       <section class="card" v-if="flowRecords.length">
         <h4 class="card-title">流程记录</h4>
@@ -135,7 +122,7 @@ const rectifyPhotos = computed(() => (record.value?.rectifyPhotos || []).map((ph
       </section>
 
       <el-alert
-        v-if="record.rectifyStatus === '待整改' || record.rectifyStatus === '待验收'"
+        v-if="!embeddedInProcess && (record.rectifyStatus === '待整改' || record.rectifyStatus === '待验收')"
         type="info"
         :closable="false"
         show-icon

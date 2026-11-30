@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 import { canExecuteInspectionStep } from '../../utils/inspectionWorkflowIdentity'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -127,16 +127,8 @@ function goBack() {
         </div>
       </div>
 
-      <div class="sc">
-        <div class="sct">隐患信息</div>
-        <div class="ic">
-          <div class="ir"><span class="il">隐患类别</span><span>{{ record.hazardCategory || '安全管理' }}</span></div>
-          <div class="ir"><span class="il">隐患等级</span><span>{{ record.hazardLevel || '未设置' }}</span></div>
-          <div class="ir"><span class="il">整改要求</span><span style="white-space:pre-wrap">{{ record.rectifyRequirement || '未填写' }}</span></div>
-          <div class="ir"><span class="il">隐患说明</span><span>{{ record.hazard || '--' }}</span></div>
-          <div class="ir"><span class="il">隐患照片</span><span>{{ displayPhotos(record.hazardPhotos) }}</span></div>
-        </div>
-      </div>
+      <!-- 查看态只保留整改、复查信息，隐患与流程信息见「流程记录」 -->
+
 
       <div class="sc">
         <div class="sct">整改信息</div>

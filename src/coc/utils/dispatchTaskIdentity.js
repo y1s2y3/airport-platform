@@ -1,5 +1,6 @@
 import { getCurrentUserSnapshot, demoActingUserId } from '../../mock/currentUser.js'
 import { hydrateWebSession, webLoginAccount } from '../../mock/webSession.js'
+import { appLoginAccount, hydrateAppSession } from '../../mock/appSession.js'
 import { listSysUsers } from '../../mock/sysUsers.js'
 import { getOrgInfo, getOrgPositions } from '../../mock/orgStructure.js'
 
@@ -11,8 +12,11 @@ export function taskUserLabel(user) {
 }
 
 export function dispatchTaskOperator() {
-  if (!webLoginAccount.value) hydrateWebSession()
-  const users = listSysUsers(), account = webLoginAccount.value
+  const inApp = /^#\/app(?:\/|$)/.test(globalThis.location?.hash || '')
+  if (inApp && !appLoginAccount.value) hydrateAppSession()
+  if (!inApp && !webLoginAccount.value) hydrateWebSession()
+  const users = listSysUsers()
+  const account = inApp ? appLoginAccount.value : webLoginAccount.value
   const snapshot = getCurrentUserSnapshot()
   const user = account ? users.find(item => item.loginAccount === account && item.status === true)
     : demoActingUserId.value ? users.find(item => item.id === demoActingUserId.value && item.status === true)

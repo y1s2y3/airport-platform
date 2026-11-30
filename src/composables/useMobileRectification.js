@@ -1,16 +1,16 @@
-import { computed, reactive } from 'vue'
+﻿import { computed, reactive } from 'vue'
 import { getProjectRectifierLabel, getProjectReviewerLabel, getConfiguredPersonLabel, getProjectApproverLabel, getInspectionCopyDefaults, getInspectionPersonConfig } from './useInspectionPersonConfig'
 import { addMobileInspectionTask, getMobileInspectionTask, getInspectionTaskForRectification, listMobileInspectionTasks, registerInspectionTaskListener, retainInspectionTask, updateMobileInspectionTask } from '../mock/mobileInspectionTasks'
 import { getCurrentUserSnapshot } from '../mock/currentUser'
 import { getHeaderProjectLabel } from './useCurrentProject'
 import { normalizeHazardCategory } from '../config/inspectionManagement'
 import { COC_PROJECT_OPTIONS } from '../config/projectOptions.js'
-import { createInspectionWorkflowExamples } from '../mock/inspectionWorkflowExamples.js'
+import { createInspectionWorkflowExamples, isInspectionCopyExample } from '../mock/inspectionWorkflowExamples.js'
 
 import { inspectionDateKey } from '../utils/inspectionLedgerDates'
 import { storeRectificationPhotos } from '../utils/inspectionRectificationPhotos'
 import { workflowSteps, currentWorkflowStep, isAcceptanceStage, rectificationIssuedAt, rectificationCopyEvents, INSPECTION_VOID_APPROVER, INSPECTION_VOID_APPROVER_ID, currentWorkflowLabel, inspectionVoidRequests, isVoidWorkflowLog } from '../utils/inspectionRectificationWorkflow'
-import { canDeleteInspectionRectification, canExecuteInspectionStep, signedInInspectionUser, isInspectionCopyRecipient, canRequestInspectionVoid } from '../utils/inspectionWorkflowIdentity'
+import { canDeleteInspectionRectification, canExecuteInspectionStep, signedInInspectionUser, inspectionWorkflowActor, isInspectionCopyRecipient, canRequestInspectionVoid } from '../utils/inspectionWorkflowIdentity'
 import { resolveInspectionVoidApprover } from './useInspectionVoidConfig'
 const workflowListeners = new Set()
 export function registerInspectionWorkflowListener(listener) { workflowListeners.add(listener) }
@@ -597,7 +597,7 @@ function ensureInspectionVoidedExamples() {
 }
 ensureInspectionVoidedExamples()
 
-/** 移动端「作废审批中」示例：状态与当前节点保持不变，列表只多一个「作废中」标签。仅用于移动端演示，不进隐患台账。 */
+/** 移动端「作废审批中」示例：状态与当前节点保持不变，列表不显示，详情里加「作废中」标签。仅用于移动端演示，不进隐患台账。 */
 function ensureInspectionVoidPendingExamples() {
   COC_PROJECT_OPTIONS.forEach((project, index) => {
     const recordId = `inspection-void-pending-example-${project.id}`
@@ -733,7 +733,7 @@ export function ensureInspectionVoidDemo(scopeId, saved = null) {
     hazardItems: [{
       rectifyId: id, rectifyNo: stored?.rectifyNo || `ZG-VOID-DEMO-${numberSuffix}`,
       hazardCategory: '临边洞口', hazardLevel: 'Ⅲ一般隐患',
-      desc: '整改单作废演示：临边防护隐患重复登记',
+      desc: '施工区域临边洞口缺少防护栏杆',
     }],
   }, { persist: false })
   if (!stored) createMobileRectificationsFromTask(task, task.hazardItems)
@@ -902,7 +902,7 @@ function decideInspectionVoid(record, pass, comment) {
   const date = nowText()
   const step = currentWorkflowStep(record)
   if ((!pass && !comment) || step?.key !== 'voidApproval' || !canExecuteInspectionStep(record, step.key)) return false
-  const operator = signedInInspectionUser()
+  const operator = inspectionWorkflowActor(record)
   const next = {
     ...record,
     voidRequest: { ...record.voidRequest, status: pass ? 'approved' : 'rejected', decidedAt: date, comment },
@@ -941,7 +941,7 @@ export function submitInspectionWorkflowStep(id, expectedStage, pass, payload = 
   record.issuedAt ||= record.applyDate || nowText()
   const result = pass ? '通过' : '不通过'
   ensureRectificationHistory(record)
-  const operator = signedInInspectionUser()
+  const operator = inspectionWorkflowActor(record)
   record.workflowHistory.push({ stage: step.key, label: step.label, actor: operator.label, actorId: operator.id, date, comment, result })
   record[step.date] = date
   record[step.note] = comment
@@ -1068,7 +1068,9 @@ export const mobileWorkflowMessages = computed(() => {
     }))
 
   const copiedRows = mobileRectificationRecords.filter(item => !item.deletion).flatMap(item =>
-    rectificationCopyEvents(item).filter(event => isInspectionCopyRecipient(event.recipients, item.projectId)).map(event => ({ item, event })),
+    rectificationCopyEvents(item)
+      .filter(event => isInspectionCopyExample(item) || isInspectionCopyRecipient(event.recipients, item.projectId))
+      .map(event => ({ item, event })),
   )
   const copied = copiedRows.map(({ item, event }) => ({
     id: `cc-${item.id}-${event.key}`,

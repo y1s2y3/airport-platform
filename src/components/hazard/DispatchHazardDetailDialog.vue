@@ -43,7 +43,6 @@ const flowRecords = computed(() => dispatchHazardFlowRecords(props.record))
         <el-descriptions-item label="摄像头">{{ record.cameraName || '--' }}</el-descriptions-item>
         <el-descriptions-item label="监控点位">{{ record.cameraLocation || '--' }}</el-descriptions-item>
         <el-descriptions-item label="截图方式">{{ sourceTypeLabel(record.sourceType) }}</el-descriptions-item>
-        <el-descriptions-item label="登记来源">{{ record.source || '问题截图' }}</el-descriptions-item>
         <el-descriptions-item label="登记时间" :span="2">{{ record.uploadTime || '--' }}</el-descriptions-item>
         <el-descriptions-item :label="`${hazardTypeLabel(record.hazardType)}隐患截图`" :span="2">
           <div class="detail-snapshot-thumb">

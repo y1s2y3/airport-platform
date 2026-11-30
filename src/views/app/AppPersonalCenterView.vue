@@ -1,20 +1,27 @@
 <script setup>
 import InspectionVoidButton from '../../components/InspectionVoidButton.vue'
-import { ensureInspectionVoidDemo } from '../../composables/useMobileRectification'
-import { canExecuteInspectionStep, signedInInspectionUser } from '../../utils/inspectionWorkflowIdentity'
+import { signedInInspectionUser } from '../../utils/inspectionWorkflowIdentity'
 import { isInspectionRectificationReturned } from '../../utils/inspectionRectificationWorkflow'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { appLoginAccount, appSelectedOrgId } from '../../mock/appSession.js'
 import { selectedProjectId } from '../../composables/useCurrentProject.js'
+import { dispatchTaskOperator } from '../../coc/utils/dispatchTaskIdentity.js'
+import { getDispatchNoticeRecords } from '../../coc/utils/dispatchMeetingStorage.js'
 import {
-  listLaborPersonalTodos,
-  listLaborPersonalDone,
+  listPersonalCenterTodos,
+  listPersonalCenterDone,
+  matchesPersonalProcessName,
   listLaborPersonalStarted,
   listLaborPersonalCc,
   listLaborPersonalNotices,
   ensureLaborWarningCenterSeeds,
+  ensurePersonalInspectionExamples,
+  ensurePersonalDispatchHazardExamples,
+  ensureQmPersonalCenterSeeds,
+  ensureAlertPushNotices,
+  ensureInspectionOverdueReminders,
   listPersonalWarningCenter,
   markPersonalNoticesRead,
   markWarningCenterRead,
@@ -38,14 +45,16 @@ const selectedNoticeIds = ref([])
 const noticeTick = ref(0)
 const warningTick = ref(0)
 
-watch([activeTab, selectedProjectId, () => signedInInspectionUser().id], ([tab, scope]) => {
-  if (tab === 'initiated') ensureInspectionVoidDemo(scope)
-})
+watch(() => signedInInspectionUser().id, () => ensurePersonalInspectionExamples(), { immediate: true })
 
 const pageTitle = computed(() => activeCenter.value)
 
 onMounted(() => {
   ensureLaborWarningCenterSeeds()
+  ensurePersonalDispatchHazardExamples()
+  ensureQmPersonalCenterSeeds()
+  ensureAlertPushNotices()
+  ensureInspectionOverdueReminders()
   const tab = String(route.query.tab || '')
   if (tab === 'warning-center' || tab === 'warn') activeCenter.value = CENTER_WARN
   else if (tab === 'notice') activeCenter.value = CENTER_NOTICE
@@ -64,13 +73,11 @@ watch(activeCenter, (name) => {
   router.replace({ query: { ...route.query, tab: map[name] || 'todo' } })
 })
 
-const todos = computed(() => listLaborPersonalTodos().filter(item =>
-  item.expectedWorkflowStage !== 'voidApproval' || canExecuteInspectionStep(item.detail, 'voidApproval'),
-))
-const doneList = computed(() => listLaborPersonalDone())
-const startedList = computed(() => listLaborPersonalStarted().filter(item =>
-  !item.detail?.voidDemoScope || item.detail.voidDemoScope === selectedProjectId.value,
-))
+watch(() => dispatchTaskOperator().id, () => getDispatchNoticeRecords(), { immediate: true })
+
+const todos = computed(listPersonalCenterTodos)
+const doneList = computed(listPersonalCenterDone)
+const startedList = computed(() => listLaborPersonalStarted())
 const ccList = computed(() => listLaborPersonalCc())
 const notices = computed(() => {
   noticeTick.value
@@ -97,44 +104,46 @@ const flowByTab = computed(() => ({
 }))
 
 const tabItems = computed(() => [
-  { key: 'todo', label: '我的待办', count: flowByTab.value.todo.length },
-  { key: 'initiated', label: '我的发起', count: flowByTab.value.initiated.length },
-  { key: 'done', label: '我的已办', count: flowByTab.value.done.length },
-  { key: 'copied', label: '抄送我的', count: flowByTab.value.copied.length },
+  { key: 'todo', label: '我的待办', count: filteredFlows.value.todo.length },
+  { key: 'initiated', label: '我的发起', count: filteredFlows.value.initiated.length },
+  { key: 'done', label: '我的已办', count: filteredFlows.value.done.length },
+  { key: 'copied', label: '抄送我的', count: filteredFlows.value.copied.length },
 ])
 
-const currentFlowSource = computed(() => flowByTab.value[activeTab.value] || [])
-
-function resolveCurrentNode(item) {
-  if (activeTab.value === 'done' || item.handleLabel) return item.handleLabel || '已关闭'
-  if (activeTab.value === 'initiated' && item.status) return item.status
+function resolveCurrentNode(item, tab = activeTab.value) {
+  if (tab === 'done' || item.handleLabel) return item.handleLabel || '已关闭'
+  if (tab === 'initiated' && item.status) return item.status
+  if (item.type === 'dispatch_hazard' && item.hazard?.currentNode) return item.hazard.currentNode
   const flow = item.approvalFlow || []
   const current = flow.find((step) => step.status === 'current')
   if (current?.title) return current.title
-  if (activeTab.value === 'copied') return '抄送知悉'
+  if (tab === 'copied') return '抄送知悉'
   return '待办理'
 }
 
 const moduleOptions = computed(() => [
   ...new Set(
-    currentFlowSource.value
+    Object.values(flowByTab.value).flat()
       .map((i) => i.category || i.sourceLabel || '')
       .filter(Boolean),
   ),
 ])
 
-const flowMessages = computed(() => {
+const filteredFlows = computed(() => {
   const text = keyword.value.trim()
-  return currentFlowSource.value.filter((item) => {
-    const moduleName = item.category || item.sourceLabel || ''
-    if (moduleFilter.value && moduleName !== moduleFilter.value) return false
-    if (!text) return true
-    const currentNode = resolveCurrentNode(item)
-    return [item.processName, moduleName, currentNode, item.applicant, item.detail?.project].some(
-      (v) => String(v || '').includes(text),
-    )
-  })
+  return Object.fromEntries(Object.entries(flowByTab.value).map(([tab, rows]) => [
+    tab,
+    rows.filter((item) => {
+      const moduleName = item.category || item.sourceLabel || ''
+      if (moduleFilter.value && moduleName !== moduleFilter.value) return false
+      return !text || matchesPersonalProcessName(item, text, [
+        moduleName, item.sourceLabel, resolveCurrentNode(item, tab), item.applicant,
+        item.detail?.project, item.hazard?.projectName,
+      ])
+    }),
+  ]))
 })
+const flowMessages = computed(() => filteredFlows.value[activeTab.value] || [])
 
 const noticeMessages = computed(() => {
   const text = keyword.value.trim()
@@ -322,7 +331,7 @@ function handleMessage(item) {
           <div class="message-field"><span>所属模块：</span><b>{{ item.category || item.sourceLabel || '--' }}</b></div>
           <div class="message-field"><span>当前节点：</span><b>{{ resolveCurrentNode(item) }}</b></div>
           <div class="message-field"><span>申请人：</span><b>{{ item.applicant || '--' }}</b></div>
-          <div class="message-field"><span>所属项目：</span><b>{{ item.detail?.project || '--' }}</b></div>
+          <div class="message-field"><span>所属项目：</span><b>{{ item.detail?.project || item.hazard?.projectName || '--' }}</b></div>
           <div class="message-field"><span>申请日期：</span><b>{{ applyDate(item) }}</b></div>
           <footer>
             <InspectionVoidButton v-if="activeTab === 'initiated' && item.liveInspectionWorkflow && !item.voidProcess" :record-id="item.rectifyId" assume-initiator />

@@ -30,10 +30,35 @@ const props = defineProps({
 
 const assignmentRecord = computed(() => getMobileRectification(props.todo.rectifyId))
 const inspectionPhotos = computed(() => getInspectionTaskPhotos(props.todo.detail))
-const rectificationInspectionPhotos = computed(() => getInspectionTaskPhotos(getInspectionTaskForRectification(
-  assignmentRecord.value || { ...props.todo.detail, id: props.todo.rectifyId },
-)))
-const rectificationCopyFields = computed(() => getInspectionCopyDetailFields(assignmentRecord.value, props.todo.detail))
+const rectificationDetail = computed(() => ({
+  ...assignmentRecord.value,
+  ...props.todo.detail,
+  id: props.todo.rectifyId || props.todo.detail?.id,
+}))
+const showRectificationDetail = computed(() => props.todo.inspectionBizType !== '巡检'
+  && Boolean(props.todo.voidProcess || rectificationDetail.value.id || rectificationDetail.value.rectifyNo || rectificationDetail.value.hazard))
+const rectificationTask = computed(() => getInspectionTaskForRectification(rectificationDetail.value))
+const rectificationInspectionPhotos = computed(() => {
+  const photos = getInspectionTaskPhotos(rectificationTask.value)
+  return photos.length ? photos : rectificationDetail.value.inspectionPhotos || []
+})
+const linkedHazard = computed(() => {
+  const { id, rectifyNo } = rectificationDetail.value
+  const hazards = rectificationTask.value?.hazardItems || []
+  return hazards.find(hazard => id && hazard.rectifyId === id)
+    || hazards.find(hazard => rectifyNo && hazard.rectifyNo === rectifyNo)
+})
+const rectificationHazardPhotos = computed(() => getTaskHazardPhotos(linkedHazard.value || {}, rectificationDetail.value))
+const latestRectification = computed(() => showRectificationDetail.value ? getLatestInspectionRectification(rectificationDetail.value) : null)
+const latestReview = computed(() => {
+  if (!showRectificationDetail.value) return null
+  const record = rectificationDetail.value
+  const review = record.workflowHistory?.findLast(log => log.stage === 'review' && log.type !== 'assignment')
+  if (review) return { date: review.date, reviewer: review.actor || record.reviewer, result: review.result, comment: review.comment }
+  if (!(record.reviewDate || record.reviewResult || record.reviewComment)) return null
+  return { date: record.reviewDate, reviewer: record.reviewer, result: record.reviewResult, comment: record.reviewComment }
+})
+const rectificationCopyFields = computed(() => getInspectionCopyDetailFields(assignmentRecord.value, rectificationDetail.value))
 const hazardCopyFields = hazard => getInspectionCopyDetailFields(getTaskHazardRectification(hazard), hazard)
 const assignmentStage = computed(() => props.todo.expectedWorkflowStage)
 const goBack = props.onBack || (() => {})
@@ -296,71 +321,66 @@ async function onSubmit() {
       <el-descriptions-item label="巡检日期">{{ todo.detail?.inspectionDate || '—' }}</el-descriptions-item>
       <el-descriptions-item label="状态">{{ todo.detail?.status || '—' }}</el-descriptions-item>
     </el-descriptions>
-    <el-descriptions v-else :column="2" border size="small" class="desc-panel">
-      <el-descriptions-item label="整改单编号">{{ todo.detail?.rectifyNo || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="巡检任务单编号">{{ todo.detail?.taskNo || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="项目名称">{{ todo.detail?.project || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="巡检分类">
-        <el-tag
-          v-for="category in normalizeInspectionCategories(todo.detail?.inspectionCategories || todo.detail?.inspectionCategory)"
-          :key="category"
-          size="small"
-          :type="category === '质量' ? 'warning' : 'success'"
-          effect="plain"
-          style="margin-right:4px"
-        >{{ category }}</el-tag>
-      </el-descriptions-item>
-      <el-descriptions-item label="登记人">{{ todo.detail?.inspector || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="整改单下发日期">{{ inspectionDateKey(rectificationIssuedAt(todo.detail)) || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="整改人">{{ todo.detail?.rectifier || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="复查人">{{ todo.detail?.reviewer || '—' }}</el-descriptions-item>
-      <el-descriptions-item v-for="field in rectificationCopyFields" :key="field.key" :label="field.label">
-        {{ field.value }}
-      </el-descriptions-item>
-      <el-descriptions-item label="截止日期">{{ todo.detail?.deadline || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="状态">{{ todo.detail?.status || '—' }}</el-descriptions-item>
-      <el-descriptions-item v-if="todo.detail?.closeDate" label="关闭日期">
-        {{ todo.detail.closeDate }}
-      </el-descriptions-item>
-    </el-descriptions>
-    <div v-if="todo.inspectionBizType !== '巡检' && todo.detail?.hazard" class="inspection-detail-block">
+    <div v-else-if="showRectificationDetail" class="inspection-detail-block">
+      <div class="inspection-section-title">基本信息</div>
+      <el-descriptions :column="2" border size="small" class="desc-panel">
+        <el-descriptions-item label="整改单编号">{{ rectificationDetail.rectifyNo || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="巡检任务单编号">{{ rectificationDetail.taskNo || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="项目名称">{{ rectificationDetail.project || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="巡检分类">
+          <el-tag
+            v-for="category in normalizeInspectionCategories(rectificationDetail.inspectionCategories || rectificationDetail.inspectionCategory)"
+            :key="category"
+            size="small"
+            :type="category === '质量' ? 'warning' : 'success'"
+            effect="plain"
+            style="margin-right:4px"
+          >{{ category }}</el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="登记人">{{ rectificationDetail.inspector || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="整改单下发日期">{{ inspectionDateKey(rectificationIssuedAt(rectificationDetail)) || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="整改人">{{ rectificationDetail.rectifier || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="复查人">{{ rectificationDetail.reviewer || '—' }}</el-descriptions-item>
+        <el-descriptions-item v-for="field in rectificationCopyFields" :key="field.key" :label="field.label">
+          {{ field.value }}
+        </el-descriptions-item>
+        <el-descriptions-item label="截止日期">{{ rectificationDetail.deadline || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="状态">{{ rectificationDetail.status || '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="rectificationDetail.closeDate" label="关闭日期">
+          {{ rectificationDetail.closeDate }}
+        </el-descriptions-item>
+      </el-descriptions>
+    </div>
+    <div v-if="showRectificationDetail" class="inspection-detail-block">
       <div class="inspection-section-title">巡检照片</div>
-      <InspectionPhotoList v-if="rectificationInspectionPhotos.length" :photos="rectificationInspectionPhotos" />
-      <span v-else>未上传</span>
+      <InspectionPhotoList :photos="rectificationInspectionPhotos" empty-text="未上传" />
     </div>
-    <div v-if="todo.inspectionBizType !== '巡检' && todo.detail?.hazard" class="inspection-detail-block">
+    <div v-if="showRectificationDetail" class="inspection-detail-block">
       <div class="inspection-section-title">隐患信息</div>
-      <div class="inspection-kv"><span>隐患类别</span><b>{{ todo.detail.hazardCategory || '安全管理' }}</b></div>
-      <div class="inspection-kv"><span>隐患等级</span><b>{{ todo.detail.hazardLevel || '未设置' }}</b></div>
-      <div class="inspection-kv"><span>整改要求</span><b style="white-space:pre-wrap">{{ todo.detail.rectifyRequirement || '未填写' }}</b></div>
-      <div class="inspection-kv"><span>隐患说明</span><b>{{ todo.detail.hazard }}</b></div>
-      <div v-if="todo.detail.hazardPhotos?.length" class="inspection-kv">
-        <span>隐患照片</span><b>{{ todo.detail.hazardPhotos.join('、') }}</b>
+      <div class="inspection-kv"><span>隐患类别</span><b>{{ rectificationDetail.hazardCategory || linkedHazard?.hazardCategory || '未设置' }}</b></div>
+      <div class="inspection-kv"><span>隐患等级</span><b>{{ rectificationDetail.hazardLevel || linkedHazard?.hazardLevel || '未设置' }}</b></div>
+      <div class="inspection-kv"><span>整改要求</span><b style="white-space:pre-wrap">{{ rectificationDetail.rectifyRequirement || linkedHazard?.rectifyRequirement || '未填写' }}</b></div>
+      <div class="inspection-kv"><span>隐患说明</span><b style="white-space:pre-wrap">{{ rectificationDetail.hazard || linkedHazard?.desc || '未填写' }}</b></div>
+      <div class="inspection-kv">
+        <span>隐患照片</span>
+        <InspectionPhotoList :photos="rectificationHazardPhotos" name-prefix="隐患照片" empty-text="未上传" />
       </div>
     </div>
-    <div
-      v-if="todo.detail?.rectificationDate || todo.detail?.rectificationNote"
-      class="inspection-detail-block"
-    >
+    <div v-if="latestRectification" class="inspection-detail-block">
       <div class="inspection-section-title">整改信息</div>
-      <div v-if="todo.detail?.rectificationDate" class="inspection-kv">
-        <span>整改日期</span><b>{{ todo.detail.rectificationDate }}</b>
+      <div class="inspection-kv"><span>整改日期</span><b>{{ latestRectification.date || '—' }}</b></div>
+      <div class="inspection-kv">
+        <span>整改照片</span>
+        <InspectionPhotoList :photos="latestRectification.photos" name-prefix="整改照片" empty-text="未上传" />
       </div>
-      <div v-if="todo.detail?.rectificationPhotos?.length" class="inspection-kv">
-        <span>整改照片</span><b>{{ todo.detail.rectificationPhotos.join('、') }}</b>
-      </div>
-      <div v-if="todo.detail?.rectificationNote" class="inspection-kv">
-        <span>整改说明</span><b>{{ todo.detail.rectificationNote }}</b>
-      </div>
+      <div class="inspection-kv"><span>整改说明</span><b style="white-space:pre-wrap">{{ latestRectification.note || '—' }}</b></div>
     </div>
-    <div
-      v-if="todo.detail?.reviewDate || todo.detail?.reviewResult || todo.detail?.reviewComment"
-      class="inspection-detail-block"
-    >
+    <div v-if="latestReview" class="inspection-detail-block">
       <div class="inspection-section-title">复查信息</div>
-      <div v-if="todo.detail?.reviewDate" class="inspection-kv"><span>复查日期</span><b>{{ todo.detail.reviewDate }}</b></div>
-      <div v-if="todo.detail?.reviewResult" class="inspection-kv"><span>复查结果</span><b>{{ todo.detail.reviewResult }}</b></div>
-      <div v-if="todo.detail?.reviewComment" class="inspection-kv"><span>复查意见</span><b>{{ todo.detail.reviewComment }}</b></div>
+      <div class="inspection-kv"><span>复查日期</span><b>{{ latestReview.date || '—' }}</b></div>
+      <div class="inspection-kv"><span>复查人</span><b>{{ latestReview.reviewer || '—' }}</b></div>
+      <div class="inspection-kv"><span>复查结果</span><b>{{ latestReview.result || '—' }}</b></div>
+      <div class="inspection-kv"><span>复查意见</span><b style="white-space:pre-wrap">{{ latestReview.comment || '—' }}</b></div>
     </div>
     <div v-if="todo.detail?.checkItems?.length" class="inspection-detail-block">
       <div class="inspection-section-title">检查项</div>

@@ -37,6 +37,7 @@ function withDisplayDefaults(row) {
   return {
     ...row,
     inspector: row.inspector || resolveConfiguredInspector(row),
+    recordedHazardLevel: row.hazardLevel || '',
     hazardLevel: row.hazardLevel || (row.inspectionCategory === '质量' ? 'C' : 'Ⅲ一般隐患'),
     currentNode: currentNode === '已关闭' ? currentNode : normalizeFlowNodeName(currentNode),
   }

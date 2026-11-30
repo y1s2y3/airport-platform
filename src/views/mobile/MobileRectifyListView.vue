@@ -4,7 +4,6 @@ import { useRouter, useRoute } from 'vue-router'
 import { mobileRectificationRecords } from '../../composables/useMobileRectification'
 import { INSPECTION_CATEGORIES, getHazardCategoryFilterOptions, getHazardLevels, matchesHazardCategoryFilter, normalizeInspectionCategories } from '../../config/inspectionManagement'
 import { useMobileRouteBase } from '../../composables/useMobileRouteBase'
-import InspectionVoidStamp from '../../components/InspectionVoidStamp.vue'
 import { isInspectionRectificationOverdue } from '../../utils/inspectionLedgerDates'
 import { confirmInspectionVoidDelete } from '../../composables/useInspectionVoidDelete'
 import { canDeleteInspectionRectification, canExecuteInspectionStep } from '../../utils/inspectionWorkflowIdentity'
@@ -14,7 +13,7 @@ defineProps({
   embedded: { type: Boolean, default: false },
 })
 
-import { RECTIFICATION_STATUSES, currentWorkflowStep, currentWorkflowLabel, isInspectionRectificationReturned, isInspectionVoidPending } from '../../utils/inspectionRectificationWorkflow'
+import { RECTIFICATION_STATUSES, currentWorkflowStep, currentWorkflowLabel, isInspectionRectificationReturned } from '../../utils/inspectionRectificationWorkflow'
 const router = useRouter()
 const route = useRoute()
 const { rectifyBase, tasksBase } = useMobileRouteBase()
@@ -80,8 +79,8 @@ function onCardClick(item) {
     return canExecuteInspectionStep(item, 'voidApproval') ? goApproval(item.id) : goDetail(item.id)
   }
   if (!canExecuteInspectionStep(item, step?.key)) return goDetail(item.id)
-  // 施工方项目经理验收也属于“待整改”，当前节点为验收时进入验收页。
-  if (item.status === '待整改') return step?.key === 'contractorAcceptance' ? goReview(item.id) : goExecute(item.id)
+  // 「待整改」只剩施工单位整改；施工单位项目经理验收、监理复核、总监验收都在「待验收」。
+  if (item.status === '待整改') return goExecute(item.id)
   if (item.status === '待验收') return goReview(item.id)
   if (canHandleReview(item, step)) return goApproval(item.id)
   return goDetail(item.id)
@@ -145,7 +144,6 @@ function onCardClick(item) {
           </div>
           <div class="rec-status-group">
             <span class="rec-status" :style="{ color: statusStyles[item.status]?.color, background: statusStyles[item.status]?.bg }">{{ item.status }}</span>
-            <InspectionVoidStamp v-if="isInspectionVoidPending(item)" />
           </div>
         </div>
         <div class="rec-mid">

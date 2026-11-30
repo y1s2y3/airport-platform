@@ -293,7 +293,7 @@ function rawStatus(row) {
       right-backdrop
       @close="closeDetail"
     >
-      <DispatchHazardDetailContent v-if="channel === 'dispatch'" :record="detailView.data.raw" in-screen dark />
+      <DispatchHazardDetailContent v-if="channel === 'dispatch'" :record-id="detailView.data.id" :record="detailView.data.raw" in-screen dark />
       <SafetyHazardDetailView v-else-if="channel === 'inspection'" :record-id="detailView.data.id"
         :legacy-record="detailView.data.legacyCocInspection ? detailView.data : undefined" embedded in-screen />
       <DispatchRecordDetailBody v-else :kind="detailView.kind" :record="detailView.data" />

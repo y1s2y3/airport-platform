@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { Camera } from '@element-plus/icons-vue'
+import DispatchHazardDetailContent from '../../../../components/hazard/DispatchHazardDetailContent.vue'
 import { maskPhone } from '../../../../utils/mask.js'
 
 const props = defineProps({
@@ -258,7 +259,9 @@ const personnelGroups = computed(() => {
 </script>
 
 <template>
-  <div class="record-detail-body">
+  <DispatchHazardDetailContent v-if="kind === 'hazard' && record.channel === 'dispatch'"
+    :record-id="record.id" :record="record.raw" in-screen dark />
+  <div v-else class="record-detail-body">
     <div class="detail-form" :class="{ 'single-col': kind === 'danger' }">
       <div
         v-for="(field, idx) in fields"

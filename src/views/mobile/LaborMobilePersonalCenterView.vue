@@ -1,7 +1,5 @@
 <script setup>
 import InspectionVoidButton from '../../components/InspectionVoidButton.vue'
-import { ensureInspectionVoidDemo } from '../../composables/useMobileRectification'
-import { selectedProjectId } from '../../composables/useCurrentProject.js'
 import { signedInInspectionUser } from '../../utils/inspectionWorkflowIdentity'
 import { isInspectionRectificationReturned } from '../../utils/inspectionRectificationWorkflow'
 /**
@@ -19,6 +17,7 @@ import {
   listLaborPersonalNotices,
   markPersonalNoticesRead,
   ensureLaborWarningCenterSeeds,
+  ensurePersonalInspectionExamples,
   listPersonalWarningCenter,
   markWarningCenterRead,
 } from '../../mock/personalCenter.js'
@@ -39,9 +38,7 @@ const warnStatusFilter = ref('')
 const selectedWarningIds = ref([])
 const warningTick = ref(0)
 
-watch([activeTab, selectedProjectId, () => signedInInspectionUser().id], ([tab, scope]) => {
-  if (tab === 'initiated') ensureInspectionVoidDemo(scope)
-})
+watch(() => signedInInspectionUser().id, () => ensurePersonalInspectionExamples(), { immediate: true })
 
 onMounted(() => {
   ensureLaborWarningCenterSeeds()

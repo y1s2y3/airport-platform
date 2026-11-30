@@ -1,14 +1,13 @@
 <script setup>
 import InspectionVoidButton from '../../components/InspectionVoidButton.vue'
-import { ensureInspectionVoidDemo } from '../../composables/useMobileRectification'
 import { computed, reactive, ref, watch, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, ArrowDown } from '@element-plus/icons-vue'
 import {
-  personalTodoStore,
+  listPersonalCenterTodos,
+  listPersonalCenterDone,
   listLaborPersonalStarted,
-  listLaborPersonalDone,
   listLaborPersonalCc,
   listLaborPersonalNotices,
   markPersonalNoticesRead,
@@ -23,21 +22,21 @@ import {
   ensureInspectionOverdueReminders,
   ensureAlertPushNotices,
   ensurePersonalInspectionExamples,
+  ensurePersonalDispatchHazardExamples,
   listPersonalWarningCenter,
   markWarningCenterRead,
   batchDisposeWarningCenter,
   findPersonalTodo,
-  applyTodoTransfers,
-  prioritizeStageExamples,
+  isDispatchTaskReplyExample,
+  inspectionProcessHint as inspectionRowHint,
+  matchesPersonalProcessName,
 } from '../../mock/personalCenter.js'
 import '../../mock/mat.js'
 import '../../mock/eq.js'
 import AttachmentUpload from '../../components/common/AttachmentUpload.vue'
-import { taskProcessVisible } from '../../coc/utils/dispatchTaskWorkflow.js'
 import { dispatchTaskOperator } from '../../coc/utils/dispatchTaskIdentity.js'
 import { getDispatchNoticeRecords } from '../../coc/utils/dispatchMeetingStorage.js'
-import { useCurrentProject } from '../../composables/useCurrentProject.js'
-import { canExecuteInspectionStep, canRequestInspectionVoid, signedInInspectionUser } from '../../utils/inspectionWorkflowIdentity'
+import { signedInInspectionUser } from '../../utils/inspectionWorkflowIdentity'
 import { isInspectionRectificationReturned } from '../../utils/inspectionRectificationWorkflow'
 import { PERSONAL_CENTER_TABS as TAB_NAMES } from '../../utils/personalCenterNavigation'
 import { isSamplingTaskNotice, updateSamplingNoticeStatus } from '../../mock/hazardSamplingNotices'
@@ -52,15 +51,8 @@ const props = defineProps({
 
 const route = useRoute()
 const router = useRouter()
-const { isHqSelected, selectedProjectId } = useCurrentProject()
-// 巡检示例与真实单据在指挥部/项目级展示口径一致：不再按层级或业务类型过滤。
-const inspectionProcessVisible = () => true
-const inspectionRowHint = row => row.type === 'inspection'
-  ? [row.detail?.inspectionCategory, row.detail?.hazardLevel, row.detail?.currentNode].filter(Boolean).join(' · ')
-  : ''
-
 onMounted(async () => {
-  ensurePersonalInspectionExamples()
+  ensurePersonalDispatchHazardExamples()
   ensureAlertPushNotices()
   ensureQmPersonalCenterSeeds()
   ensureLaborWarningCenterSeeds()
@@ -71,9 +63,7 @@ onMounted(async () => {
 const activeTab = ref(
   TAB_NAMES.includes(String(route.query.tab || '')) ? String(route.query.tab) : 'todo',
 )
-watch([activeTab, selectedProjectId, () => signedInInspectionUser().id], ([tab, scope]) => {
-  if (tab === 'started') ensureInspectionVoidDemo(scope)
-}, { immediate: true })
+watch(() => signedInInspectionUser().id, () => ensurePersonalInspectionExamples(), { immediate: true })
 
 watch(() => dispatchTaskOperator().id, () => getDispatchNoticeRecords(), { immediate: true })
 
@@ -115,22 +105,9 @@ watch(filtersByTab, state => {
   } catch { /* 当前页面仍可继续筛选。 */ }
 })
 
-const todos = computed(() => {
-  const rows = applyTodoTransfers(
-    personalTodoStore.todos.filter(row => inspectionProcessVisible(row) && taskProcessVisible(row, dispatchTaskOperator()) && canExecuteInspectionStep(row.detail, row.expectedWorkflowStage)),
-    dispatchTaskOperator(),
-  )
-  return prioritizeStageExamples(rows)
-})
-const isTaskExample = row => row.type === 'dispatch_notice' && row.taskId?.startsWith('GZ-REPLY-DEMO-')
-const doneList = computed(() => {
-  const rows = listLaborPersonalDone().filter(row => inspectionProcessVisible(row) && taskProcessVisible(row, dispatchTaskOperator()))
-  return [...rows.filter(isTaskExample), ...rows.filter(row => !isTaskExample(row))]
-})
-const startedList = computed(() => listLaborPersonalStarted().filter(row => {
-  const record = row.liveInspectionWorkflow ? row.detail : null
-  return inspectionProcessVisible(row) || canRequestInspectionVoid(record)
-}))
+const todos = computed(listPersonalCenterTodos)
+const doneList = computed(listPersonalCenterDone)
+const startedList = computed(() => listLaborPersonalStarted())
 const ccList = computed(() => listLaborPersonalCc())
 const deletedNoticeIds = ref(new Set())
 const notices = computed(() => listLaborPersonalNotices().filter(item => !deletedNoticeIds.value.has(item.id)))
@@ -175,15 +152,12 @@ function slicePage(rows) {
   const start = (page.value - 1) * pageSize.value
   return rows.slice(start, start + pageSize.value)
 }
-const normalizeInspectionSearch = value => String(value || '').replaceAll('复查', '复核')
-const matchesProcessName = (row, keyword) => normalizeInspectionSearch([row.processName, row.handleLabel, row.rectifyNo || row.detail?.rectifyNo, row.from, row.to, inspectionRowHint(row), row.type === 'inspection' ? row.inspectionBizType : ''].filter(Boolean).join(' ')).includes(normalizeInspectionSearch(keyword))
-
 const filteredTodos = computed(() => {
   const filters = filtersByTab.todo
   let rows = [...todos.value]
   if (filters.processCategory) rows = rows.filter((r) => r.category === filters.processCategory)
   const kw = filters.processName.trim()
-  if (kw) rows = rows.filter((r) => matchesProcessName(r, kw))
+  if (kw) rows = rows.filter((r) => matchesPersonalProcessName(r, kw))
   return rows
 })
 
@@ -192,7 +166,7 @@ const filteredDone = computed(() => {
   let rows = [...doneList.value]
   if (filters.processCategory) rows = rows.filter((r) => r.category === filters.processCategory)
   const kw = filters.processName.trim()
-  if (kw) rows = rows.filter((r) => matchesProcessName(r, kw))
+  if (kw) rows = rows.filter((r) => matchesPersonalProcessName(r, kw))
   return rows
 })
 
@@ -201,7 +175,7 @@ const filteredStarted = computed(() => {
   let rows = [...startedList.value]
   if (filters.processCategory) rows = rows.filter((r) => r.category === filters.processCategory)
   const kw = filters.processName.trim()
-  if (kw) rows = rows.filter((r) => matchesProcessName(r, kw))
+  if (kw) rows = rows.filter((r) => matchesPersonalProcessName(r, kw))
   if (filters.processStatus) rows = rows.filter((r) => r.status === filters.processStatus)
   return rows
 })
@@ -212,7 +186,7 @@ const filteredCc = computed(() => {
   if (filters.processCategory) rows = rows.filter((r) => r.category === filters.processCategory)
   if (filters.readStatus) rows = rows.filter((r) => r.readStatus === filters.readStatus)
   const kw = filters.processName.trim()
-  if (kw) rows = rows.filter((r) => r.processName.includes(kw))
+  if (kw) rows = rows.filter((r) => matchesPersonalProcessName(r, kw))
   return rows
 })
 
@@ -260,7 +234,7 @@ async function focusTaskTodo() {
   // 等待页签、各模块示例及任务单投影更新，再按完整待办列表计算页码。
   await nextTick()
   const rows = filteredTodos.value
-  const target = rows.find(isTaskExample) || rows.find(row => row.type === 'dispatch_notice')
+  const target = rows.find(isDispatchTaskReplyExample) || rows.find(row => row.type === 'dispatch_notice')
   if (!target) {
     ElMessage.info('当前账号暂无待处理任务单')
     return

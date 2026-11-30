@@ -6,7 +6,10 @@ export const usesExtendedInspectionWorkflow = row => isQualityA(row) || isMajorI
 
 export const INSPECTION_VOID_APPROVER_ID = 'u-007'
 export const INSPECTION_VOID_APPROVER = '刘文强（指挥部安全和整改负责人）'
-/** 整改单状态：施工方整改与施工方项目经理验收同属“待整改”，监理复查与总监验收同属“待验收”，审批为“待复查”。 */
+/**
+ * 整改单状态：施工单位整改为“待整改”；施工单位项目经理验收、监理工程师复核、监理总监验收为“待验收”；
+ * 指挥部项目经理确认与项目部长确认为“待复查”。
+ */
 export const RECTIFICATION_STATUSES = ['待整改', '待验收', '待复查', '已关闭']
 export const INSPECTION_FLOW_NODES = HAZARD_FLOW_NODES.map(node => node === '流程关闭' ? '已关闭' : node)
 export const isInspectionVoidPending = row => row?.voidRequest?.status === 'pending'
@@ -17,14 +20,14 @@ export function isAcceptanceStage(key) { return ACCEPTANCE_STAGES.includes(key) 
 export function workflowSteps(row = {}) {
   return [
     { key: 'rectify', label: '施工单位整改', actor: row.rectifier, status: '待整改', biz: '整改', date: 'rectificationDate', note: 'rectificationNote', result: '' },
-    ...(usesExtendedInspectionWorkflow(row) ? [{ key: 'contractorAcceptance', label: '施工单位项目经理验收', actor: row.contractorManager || '施工单位项目经理', status: '待整改', biz: '施工验收', date: 'contractorAcceptanceDate', note: 'contractorAcceptanceComment', result: 'contractorAcceptanceResult' }] : []),
+    ...(usesExtendedInspectionWorkflow(row) ? [{ key: 'contractorAcceptance', label: '施工单位项目经理验收', actor: row.contractorManager || '施工单位项目经理', status: '待验收', biz: '施工验收', date: 'contractorAcceptanceDate', note: 'contractorAcceptanceComment', result: 'contractorAcceptanceResult' }] : []),
     { key: 'review', label: '监理工程师复核', actor: row.reviewer, status: '待验收', biz: '复查', date: 'reviewDate', note: 'reviewComment', result: 'reviewResult' },
     ...(usesExtendedInspectionWorkflow(row) ? [{ key: 'directorAcceptance', label: '监理总监验收', actor: row.director || '监理单位项目总监', status: '待验收', biz: '总监验收', date: 'directorAcceptanceDate', note: 'directorAcceptanceComment', result: 'directorAcceptanceResult' }] : []),
     { key: 'approval', label: row.inspectionCategory === '质量' || isMajorInspectionHazard(row) ? '指挥部项目经理确认' : '指挥部项目经理确认', actor: row.manager, status: '待复查', biz: '审批', date: 'approvalDate', note: 'approvalComment', result: 'approvalResult' },
     ...(usesExtendedInspectionWorkflow(row) ? [{ key: 'departmentConfirmation', label: '项目部长确认', actor: row.projectDepartmentHead || '项目部长', status: '待复查', biz: '项目部长确认', date: 'departmentConfirmationDate', note: 'departmentConfirmationComment', result: 'departmentConfirmationResult' }] : []),
   ]
 }
-/** 同一状态可能对应多个节点（如“待整改”含施工方整改、施工方项目经理验收），取第一个尚未办结的节点。 */
+/** 同一状态可能对应多个节点（如“待验收”含施工单位项目经理验收、监理工程师复核、监理总监验收），取第一个尚未办结的节点。 */
 export function currentWorkflowStep(row) {
   if (!row || ['已关闭', '已作废'].includes(row.status)) return null
   if (isInspectionVoidPending(row)) return {

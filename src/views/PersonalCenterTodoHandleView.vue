@@ -67,9 +67,10 @@ const handleTabLabel = computed(() => {
   return '办理'
 })
 
+const isInspectionDetail = computed(() => ['inspection', 'inspection_rectification_cc'].includes(todo.value?.type))
 const handlerMeta = computed(() =>
   resolveTodoHandlerMeta({
-    todoType: todo.value?.type,
+    todoType: isInspectionDetail.value ? 'inspection' : todo.value?.type,
     embedType: embedType.value,
   }),
 )
@@ -102,7 +103,7 @@ const subcontractorLiveDetail = computed(() => {
 const approvalFlow = computed(() => {
   if (!todo.value) return []
   if (todo.value.voidProcess) return todo.value.approvalFlow || []
-  if (todo.value.type === 'inspection' && todo.value.rectifyId) {
+  if (isInspectionDetail.value && todo.value.rectifyId) {
     const record = getMobileRectification(todo.value.rectifyId)
     if (record) return workflowApprovalRecords(record)
   }
@@ -270,7 +271,7 @@ watch(todo, (value, previous) => {
       <TodoApprovalFlowSection
         v-else-if="todo.type !== 'risk_control' && todo.type !== 'dispatch_notice'"
         :approval-flow="approvalFlow"
-        :is-inspection="todo.type === 'inspection'"
+        :is-inspection="isInspectionDetail"
       />
     </template>
     </div>

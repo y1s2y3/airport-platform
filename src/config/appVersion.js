@@ -17,6 +17,15 @@ export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
  */
 export const VERSION_CHANGELOG = [
   {
+    version: 'v3.1.1.14',
+    date: '2026-11-30',
+    highlights: [
+      '建管 APP 消息中心与后台共用待办、发起、已办和抄送数据。巡检整改、复查、验收与作废示例可正常处理，补齐下发整改单和整改完成的抄送示例。',
+      '巡检整改单与作废申请分别显示流程记录，作废申请详情可查看相关整改单信息。',
+      '统一调度隐患在后台、工作台和大屏的详情字段与整改状态名称，并更新相关导出内容。',
+    ],
+  },
+  {
     version: 'v3.1.1.13',
     date: '2026-11-27',
     highlights: [
