@@ -38,7 +38,7 @@ const rectifyPhotos = computed(() => (record.value?.rectifyPhotos || []).map((ph
         <h4 class="card-title">基本信息</h4>
         <div class="grid">
           <div class="item"><label>项目名称</label><span>{{ record.projectName || '--' }}</span></div>
-          <div class="item"><label>截图方式</label><span>{{ sourceTypeText }}</span></div>
+          <div class="item"><label>来源</label><span>{{ sourceTypeText }}</span></div>
           <div class="item"><label>摄像头</label><span>{{ record.cameraName || '--' }}</span></div>
           <div class="item"><label>监控点位</label><span>{{ record.cameraLocation || '--' }}</span></div>
           <div class="item"><label>施工单位整改人</label><span>{{ record.rectifier || '--' }}</span></div>

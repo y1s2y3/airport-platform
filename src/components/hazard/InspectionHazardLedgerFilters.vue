@@ -42,45 +42,9 @@ const {
     <el-select :popper-class="popperClass" v-if="isHazardFilterVisible('overdue')" v-model="filterForm.overdue" placeholder="是否逾期" clearable style="width:100px">
       <el-option label="是" value="是" /><el-option label="否" value="否" />
     </el-select>
-    <el-select :popper-class="popperClass" v-if="isHazardFilterVisible('inspectors')"
-      v-model="filterForm.inspectors"
-      aria-label="登记人"
-      placeholder="登记人"
-      multiple
-      collapse-tags
-      collapse-tags-tooltip
-      clearable
-      filterable
-      style="width:170px"
-    >
-      <el-option v-for="inspector in inspectors" :key="inspector" :label="inspector" :value="inspector" />
-    </el-select>
-    <el-select :popper-class="popperClass" v-if="isHazardFilterVisible('rectifiers')"
-      v-model="filterForm.rectifiers"
-      aria-label="整改人"
-      placeholder="整改人"
-      multiple
-      collapse-tags
-      collapse-tags-tooltip
-      clearable
-      filterable
-      style="width:170px"
-    >
-      <el-option v-for="name in rectifiers" :key="name" :label="personShort(name)" :value="name" />
-    </el-select>
-    <el-select :popper-class="popperClass" v-if="isHazardFilterVisible('reviewers')"
-      v-model="filterForm.reviewers"
-      aria-label="复查人"
-      placeholder="复查人"
-      multiple
-      collapse-tags
-      collapse-tags-tooltip
-      clearable
-      filterable
-      style="width:170px"
-    >
-      <el-option v-for="name in reviewers" :key="name" :label="personShort(name)" :value="name" />
-    </el-select>
+    <el-input v-if="isHazardFilterVisible('inspectors')" v-model="filterForm.inspectors" placeholder="登记人" clearable :prefix-icon="Search" style="width:150px" />
+    <el-input v-if="isHazardFilterVisible('rectifiers')" v-model="filterForm.rectifiers" placeholder="整改人" clearable :prefix-icon="Search" style="width:150px" />
+    <el-input v-if="isHazardFilterVisible('reviewers')" v-model="filterForm.reviewers" placeholder="复查人" clearable :prefix-icon="Search" style="width:150px" />
     <el-date-picker :popper-class="popperClass" v-if="isHazardFilterVisible('issueRange')"
       v-model="filterForm.issueRange"
       type="daterange"

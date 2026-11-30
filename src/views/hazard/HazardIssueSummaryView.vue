@@ -137,7 +137,7 @@ function selectStat(key) {
 const baseRows = computed(() => scopedRows.value.filter((row) => {
   if (filters.source.length && !filters.source.includes(row.source)) return false
   if (filters.category && !row.categories.includes(filters.category)) return false
-  if (filters.registrant && row.registrant !== filters.registrant) return false
+  if (filters.registrant && !String(row.registrant || '').includes(String(filters.registrant).trim())) return false
   if (filters.hazardLevel && row.hazardLevel !== filters.hazardLevel) return false
   if (filters.hazardCategory) {
     const [category, name] = String(filters.hazardCategory).split('::')
@@ -302,9 +302,7 @@ function statusTagType(row) {
             <el-select v-if="isSummaryFilterVisible('category')" v-model="filters.category" clearable placeholder="问题类别" class="filter-select">
               <el-option label="安全" value="安全" /><el-option label="质量" value="质量" />
             </el-select>
-            <el-select v-if="isSummaryFilterVisible('registrant')" v-model="filters.registrant" clearable filterable placeholder="登记人" class="filter-select">
-            <el-option v-for="name in registrantOptions" :key="name" :label="name" :value="name" />
-          </el-select>
+            <el-input v-if="isSummaryFilterVisible('registrant')" v-model="filters.registrant" placeholder="登记人" clearable :prefix-icon="Search" style="width:150px" />
           <el-select v-if="isSummaryFilterVisible('hazardLevel')" v-model="filters.hazardLevel" clearable placeholder="隐患等级" class="filter-select">
             <el-option v-for="level in hazardLevelOptions" :key="level" :label="level" :value="level" />
           </el-select>

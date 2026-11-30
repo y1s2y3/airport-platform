@@ -30,7 +30,7 @@ const DEFAULT_KEYWORD_FIELDS = ['rectifyNo', 'taskNo', 'project', 'desc']
 
 export function useInspectionHazardLedger(scopedRows, scope, options = {}) {
   const keywordFields = options.keywordFields || DEFAULT_KEYWORD_FIELDS
-  const createFilters = () => ({ keyword: '', category: '', hazardCategory: '', hazardLevel: '', status: '', overdue: '', inspectors: [], rectifiers: [], reviewers: [], issueRange: null })
+  const createFilters = () => ({ keyword: '', category: '', hazardCategory: '', hazardLevel: '', status: '', overdue: '', inspectors: '', rectifiers: '', reviewers: '', issueRange: null })
   const nodeFilter = ref('')
   const filterForm = reactive(createFilters())
   const personOptionsOf = (field) => [...new Set(scopedRows.value.map(row => row[field]).filter(Boolean))].sort((a, b) => personShort(a).localeCompare(personShort(b), 'zh-CN'))
@@ -52,7 +52,7 @@ export function useInspectionHazardLedger(scopedRows, scope, options = {}) {
 
   const { visible: hazardFilterVisible, isVisible: isHazardFilterVisible, clearHidden: clearHiddenHazardFilters } = useFilterVisibility('inspection-hazard-filters', HAZARD_FILTER_FIELDS)
   function applyHazardFilterVisibility() {
-    clearHiddenHazardFilters(filterForm, { inspectors: [], rectifiers: [], reviewers: [], issueRange: null })
+    clearHiddenHazardFilters(filterForm, { inspectors: '', rectifiers: '', reviewers: '', issueRange: null })
   }
 
   function handleReset() {
@@ -62,9 +62,9 @@ export function useInspectionHazardLedger(scopedRows, scope, options = {}) {
 
   const filteredData = computed(() => {
     return scopedRows.value.filter(d => {
-      if (filterForm.inspectors.length && !filterForm.inspectors.includes(d.inspector)) return false
-      if (filterForm.rectifiers.length && !filterForm.rectifiers.includes(d.rectifier)) return false
-      if (filterForm.reviewers.length && !filterForm.reviewers.includes(d.reviewer)) return false
+      if (filterForm.inspectors && !String(d.inspector || '').includes(filterForm.inspectors.trim())) return false
+      if (filterForm.rectifiers && !String(d.rectifier || '').includes(filterForm.rectifiers.trim())) return false
+      if (filterForm.reviewers && !String(d.reviewer || '').includes(filterForm.reviewers.trim())) return false
       if (!isWithinInspectionDateRange(d.issueDate, filterForm.issueRange)) return false
       if (filterForm.category && !hasInspectionCategory(d.inspectionCategories || d.inspectionCategory, filterForm.category)) return false
       if (!matchesHazardCategoryFilter(d, filterForm.hazardCategory)) return false

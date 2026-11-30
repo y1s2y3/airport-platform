@@ -63,7 +63,7 @@ const treeData = computed(() => inspectionProjectTree)
 // ===== 筛选 =====
 const createFilters = () => ({
   keyword: '', category: '', inspectionType: '', status: '', source: '', result: '', overdue: '',
-  majorHazard: '', executors: [], companions: [], inspectionRange: null,
+  majorHazard: '', executors: '', companions: '', inspectionRange: null,
 })
 const filterForm = reactive(createFilters())
 
@@ -118,8 +118,8 @@ const filteredTasks = computed(() => {
       if (new Date(t.deadline) >= new Date(INSPECTION_DEMO_TODAY)) return true
     }
     if (filterForm.majorHazard && getMajorHazardPatrolText(t) !== filterForm.majorHazard) return false
-    if (filterForm.executors.length && !filterForm.executors.includes(getTaskExecutor(t))) return false
-    if (filterForm.companions.length && !getTaskCompanions(t).some(c => filterForm.companions.includes(c))) return false
+    if (filterForm.executors && !String(getTaskExecutor(t) || '').includes(filterForm.executors.trim())) return false
+    if (filterForm.companions && !getTaskCompanions(t).some(c => String(c || '').includes(filterForm.companions.trim()))) return false
     if (!isWithinInspectionDateRange(t.inspectionDate, filterForm.inspectionRange)) return false
     if (filterForm.keyword) {
       const kw = filterForm.keyword
@@ -179,7 +179,7 @@ const INSPECTION_TASK_FILTER_FIELDS = [
 ]
 const { visible: taskFilterVisible, isVisible: isTaskFilterVisible, clearHidden: clearHiddenTaskFilters } = useFilterVisibility('inspection-task-filters', INSPECTION_TASK_FILTER_FIELDS)
 function applyTaskFilterVisibility() {
-  clearHiddenTaskFilters(filterForm, { executors: [], companions: [], inspectionRange: null })
+  clearHiddenTaskFilters(filterForm, { executors: '', companions: '', inspectionRange: null })
 }
 
 function handleReset() { Object.assign(filterForm, createFilters()) }
@@ -275,12 +275,8 @@ function goBackToHQ() {
           <el-select v-if="isTaskFilterVisible('majorHazard')" v-model="filterForm.majorHazard" placeholder="危大工程现场巡视" clearable style="width:150px">
             <el-option label="已关联" value="已关联" /><el-option label="未关联" value="未关联" />
           </el-select>
-          <el-select v-if="isTaskFilterVisible('executors')" v-model="filterForm.executors" placeholder="登记人" multiple collapse-tags collapse-tags-tooltip filterable clearable style="width:170px">
-            <el-option v-for="name in executorOptions" :key="name" :label="name" :value="name" />
-          </el-select>
-          <el-select v-if="isTaskFilterVisible('companions')" v-model="filterForm.companions" placeholder="同行人" multiple collapse-tags collapse-tags-tooltip filterable clearable style="width:170px">
-            <el-option v-for="name in companionOptions" :key="name" :label="name" :value="name" />
-          </el-select>
+          <el-input v-if="isTaskFilterVisible('executors')" v-model="filterForm.executors" placeholder="登记人" clearable :prefix-icon="Search" style="width:150px" />
+          <el-input v-if="isTaskFilterVisible('companions')" v-model="filterForm.companions" placeholder="同行人" clearable :prefix-icon="Search" style="width:150px" />
           <el-date-picker v-if="isTaskFilterVisible('inspectionRange')" v-model="filterForm.inspectionRange" type="daterange" unlink-panels range-separator="至" start-placeholder="巡检开始日期" end-placeholder="巡检结束日期" value-format="YYYY-MM-DD" style="width:260px" />
           <el-button @click="handleReset">重置</el-button>
           <el-popover placement="bottom-end" :width="230" trigger="click">

@@ -78,7 +78,7 @@ const filtered = computed(() => {
     rows = rows.filter((row) => row.rectifyStatus === statusFilter.value)
   }
   if (registrantFilter.value) {
-    rows = rows.filter((row) => row.registrant === registrantFilter.value)
+    rows = rows.filter((row) => String(row.registrant || '').includes(registrantFilter.value.trim()))
   }
   if (typeFilter.value) {
     rows = rows.filter((row) => row.hazardType === typeFilter.value)
@@ -156,9 +156,7 @@ onMounted(load)
       <el-select v-model="categoryFilter" placeholder="隐患类别" clearable filterable class="status-filter" aria-label="隐患类别">
         <el-option v-for="cat in categoryOptions" :key="cat.value" :label="cat.label" :value="cat.value" />
       </el-select>
-      <el-select v-model="registrantFilter" placeholder="登记人" clearable filterable class="status-filter" aria-label="登记人">
-        <el-option v-for="name in registrantOptions" :key="name" :label="name" :value="name" />
-      </el-select>
+      <el-input v-model="registrantFilter" placeholder="登记人" clearable style="width:150px" class="status-filter" aria-label="登记人" />
       <el-select v-model="typeFilter" placeholder="隐患类型" clearable class="status-filter" aria-label="隐患类型">
         <el-option v-for="item in DISPATCH_HAZARD_TYPE_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>

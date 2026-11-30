@@ -7,7 +7,7 @@
 export const APP_VERSION_BASE = '3.1.1'
 
 /** GitHub Pages 发布序号（从 0 开始；仓库内为「当前即将发布 / 下一版」序号） */
-export const APP_VERSION_PATCH = 22
+export const APP_VERSION_PATCH = 23
 
 export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
 
@@ -20,6 +20,8 @@ export const VERSION_CHANGELOG = [
     version: APP_VERSION,
     date: '2026-11-30',
     highlights: [
+      '巡检任务、隐患清单、隐患清单汇总、调度隐患：选人筛选由多选下拉改为各人一个搜索框（登记人、整改人、复查人、同行人分别输入，模糊匹配）。',
+      '调度隐患详情：「截图方式」改名为「来源」，与台账列表列名一致。',
       '巡检与调度隐患：施工单位项目经理验收、监理总监验收、指挥部项目经理确认、项目部长确认、作废审批五个节点，处理页不再显示办理时间，提交按当天日期落库（网页端、移动端、建管 APP 一致）。',
       '指挥部项目经理确认、项目部长确认：「办理意见」通过时可不填，不通过时必填；调度隐患同样处理。',
       '巡检任务详情补显示「下发整改单抄送人」「整改单完成抄送人」，留空显示「未设置」（此前演示单看不到）。',
