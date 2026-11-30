@@ -253,3 +253,37 @@
   background: rgba(144, 147, 153, 0.15);
   color: #909399;
 }
+
+/* 隐患清单汇总弹窗：筛选控件与分页沿用大屏暗色 */
+.more-filters .el-input__wrapper,
+.more-filters .el-select__wrapper {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+  border-radius: 4px;
+}
+.more-filters .el-input__inner,
+.more-filters .el-select__selected-item { color: #e6ecf5; }
+.more-filters .el-input__inner::placeholder { color: rgba(255, 255, 255, 0.45); }
+.more-filters .el-select__placeholder { color: rgba(255, 255, 255, 0.5); }
+.more-filters .el-select__suffix,
+.more-filters .el-input__suffix,
+.more-filters .el-input__prefix { color: rgba(255, 255, 255, 0.55); }
+.hazard-pager .el-pagination {
+  --el-pagination-bg-color: transparent;
+  --el-pagination-button-bg-color: rgba(255, 255, 255, 0.06);
+  --el-pagination-text-color: #cfd3dc;
+  --el-pagination-button-color: #cfd3dc;
+  --el-pagination-hover-color: #ffffff;
+}
+.hazard-pager .el-pagination__total,
+.hazard-pager .el-pagination__jump { color: #cfd3dc; }
+.hazard-pager .el-select__wrapper,
+.hazard-pager .el-input__wrapper {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+  border-radius: 4px;
+}
+.hazard-pager .el-pager li { color: #cfd3dc; background: transparent; }
+.hazard-pager .el-pager li.is-active { color: #fff; background: rgba(20, 152, 246, 0.38); border-radius: 4px; }
+.hazard-pager .btn-prev, .hazard-pager .btn-next { color: #cfd3dc; background: transparent; }
+.hazard-pager .el-input__inner { color: #fff; }

@@ -217,8 +217,7 @@ function hazardLinkable(id) {
           <template v-if="hasRectification && !deleted">
             <div class="hazard-desc">施工单位整改人：{{ order?.rectifier || hi.rectifyPerson || hi.rectifier || '未设置' }}</div>
             <div class="hazard-desc">监理单位复核人：{{ order?.reviewer || hi.reviewPerson || hi.reviewer || '未设置' }}</div>
-          </template>
-          <template v-if="hi.hasRectify && !deleted">
+            <!-- 抄送人随整改单一起展示；整改单存在即展示，留空显示「未设置」 -->
             <div v-for="field in getInspectionCopyDetailFields(order, hi)" :key="field.key" class="hazard-desc">{{ field.label }}：{{ field.value }}</div>
           </template>
         </div>

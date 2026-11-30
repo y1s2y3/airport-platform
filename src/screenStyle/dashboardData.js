@@ -1,5 +1,5 @@
 import { buildCocProjectOptions } from '../config/projectOptions.js'
-import { normalizeInspectionCategories } from '../config/inspectionManagement.js'
+import { getHazardLevels, normalizeInspectionCategories } from '../config/inspectionManagement.js'
 import { planData } from '../composables/useInspectionPlan.js'
 import { listMobileInspectionTasks } from '../mock/mobileInspectionTasks.js'
 import { listInspectionHazards } from '../mock/inspectionHazardQuery.js'
@@ -7,10 +7,10 @@ import { SHOW_HAZARD_SAMPLING } from '../config/hazardSamplingVisibility.js'
 import { eligible, ensureSamplingExamples, parentSamplingTask, sampling, taskProgress } from '../mock/hazardSampling.js'
 import { getHazardIssueProjectOptions, getHazardIssueRows } from '../utils/hazardIssueSummary.js'
 import {
-  ensureDailyWorkSeed, getDailyWorkRecords, toDangerWorkListItem, toDispatchMajorWorkItem,
+  ensureDailyWorkSeed, getDailyWorkRecords, toDangerWorkListItem,
 } from '../coc/utils/dailyWorkStorage.js'
 import { buildDailyWorkExportRecords } from '../coc/utils/dailyWorkExport.js'
-import { DANGER_WORK_CATEGORY_OPTIONS, MAJOR_PROJECT_CATEGORY_OPTIONS } from '../coc/config/dailyWorkSchema.js'
+import { DANGER_WORK_CATEGORY_OPTIONS } from '../coc/config/dailyWorkSchema.js'
 import { buildLedgerRows, getCalendarAlerts, getLedgerStatus, getMajorHazardData } from '../utils/majorHazardManualStorage.js'
 import { buildRanking, listPeriodGroups } from '../mock/assessmentScore.js'
 
@@ -36,10 +36,7 @@ export const hazardStates = [
 ]
 
 const plotColors = ['#17bfff', '#4ee6ba', '#6193ff', '#ffb960', '#c1a4ff', '#4fe0ed', '#ff8194', '#a8bac9']
-export const workCategories = {
-  danger: DANGER_WORK_CATEGORY_OPTIONS.filter(label => label !== '不涉及危险作业'),
-  major: [...MAJOR_PROJECT_CATEGORY_OPTIONS],
-}
+const workCategories = DANGER_WORK_CATEGORY_OPTIONS.filter(label => label !== '不涉及危险作业')
 export function workColor(index) {
   return plotColors[index % plotColors.length]
 }
@@ -176,7 +173,9 @@ export function loadDashboard(today) {
       number: row.rectifyNo,
       description: row.desc,
       category: row.inspectionCategory,
+      hazardCategory: String(row.hazardCategory || '').trim() || '未填写',
       level: row.hazardLevel,
+      recordedLevel: String(row.recordedHazardLevel || '').trim() || '未填写',
       status: row.status,
       node: row.currentNode,
       registered,
@@ -276,23 +275,11 @@ export function loadDashboard(today) {
   return { projects, tasks, hazards, coverage, results, batches, rawWork, workProjectIds, engineering, alerts }
 }
 
-export function getInspectionPeriod(tasks, today) {
-  const current = tasks.filter(row => row.dueThisMonth)
-  if (current.length) return { rows: current, exampleMonth: '' }
-
-  const months = [...new Set(tasks.map(row => row.deadline.slice(0, 7)).filter(month => month && month < today.slice(0, 7)))].sort().reverse()
-  const samples = months.map(month => ({
-    rows: tasks.filter(row => row.deadline.startsWith(month)),
-    exampleMonth: month,
-  }))
-  return samples.find(sample => sample.rows.some(row => row.completed)) || samples[0] || { rows: [], exampleMonth: '' }
-}
-
-export function getWorkRows(data, date, type) {
+export function getWorkRows(data, date) {
   if (!date) return []
-  const selected = buildDailyWorkExportRecords(data.rawWork, { reportDate: date, sheet: type })
+  const selected = buildDailyWorkExportRecords(data.rawWork, { reportDate: date, sheet: 'danger' })
   return selected.flatMap(raw => {
-    const item = type === 'danger' ? toDangerWorkListItem(raw) : toDispatchMajorWorkItem(raw)
+    const item = toDangerWorkListItem(raw)
     if (!item) return []
     return [{
       id: item.id, projectId: data.workProjectIds.get(raw.id), category: item.type || item.category || '未分类',
@@ -300,25 +287,6 @@ export function getWorkRows(data, date, type) {
       time: item.time, measures: item.measures,
     }]
   })
-}
-
-export function getDisplayedWork(data, date, type, today) {
-  const rows = getWorkRows(data, date, type)
-  if (rows.length || date !== today) return { rows, exampleDate: '' }
-
-  const dates = [...new Set(data.rawWork.map(row => dayKey(type === 'major' ? row.majorStartTime : row.reportDate))
-    .filter(day => day && day < today))].sort().reverse()
-  let example = { rows, exampleDate: '' }
-  let projectCount = 0
-  for (const day of dates) {
-    const candidates = getWorkRows(data, day, type)
-    const count = new Set(candidates.map(row => row.projectId)).size
-    if (count > projectCount || (count === projectCount && candidates.length > example.rows.length)) {
-      example = { rows: candidates, exampleDate: day }
-      projectCount = count
-    }
-  }
-  return example
 }
 
 export function groupProjects(rows, projects) {
@@ -334,16 +302,44 @@ export function groupProjects(rows, projects) {
   return [...groups.values()]
 }
 
-export function getWorkGroups(rows, projects, type) {
-  const categories = [...new Set([...workCategories[type], ...rows.map(row => row.category)])]
+export function getWorkGroups(rows, projects) {
+  const categories = [...new Set([...workCategories, ...rows.map(row => row.category)])]
+    .filter(category => rows.some(row => row.category === category))
   const groups = groupProjects(rows, projects).map(group => ({
     ...group,
     counts: categories.map(label => ({
       label, value: group.rows.filter(row => row.category === label).length,
+      color: workColor(workCategories.includes(label) ? workCategories.indexOf(label) : workCategories.length + categories.indexOf(label)),
     })),
     total: group.rows.length,
   })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'zh-CN'))
   return { categories, groups }
+}
+
+export function getNewHazards(rows, scope) {
+  return rows.filter(row => row.newThisMonth && (row.category || '未填写') === scope)
+}
+
+export function getHazardCategoryGroups(rows, scope) {
+  const configured = getHazardLevels(scope)
+  const colors = ['#ff8699', '#ffc46e', '#67d3f5']
+  const levels = [...new Set([...configured, ...rows.map(row => row.recordedLevel)])]
+    .filter(level => rows.some(row => row.recordedLevel === level))
+    .map((label, index) => ({
+      label,
+      color: label === '未填写' ? '#93a4b7' : colors[configured.indexOf(label)] || workColor(index),
+    }))
+  const byCategory = new Map()
+  for (const row of rows) {
+    if (!byCategory.has(row.hazardCategory)) byCategory.set(row.hazardCategory, { id: row.hazardCategory, label: row.hazardCategory, rows: [] })
+    byCategory.get(row.hazardCategory).rows.push(row)
+  }
+  const groups = [...byCategory.values()].map(group => ({
+    ...group,
+    total: group.rows.length,
+    segments: levels.map(level => ({ ...level, value: group.rows.filter(row => row.recordedLevel === level.label).length })),
+  })).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'zh-CN'))
+  return { levels, groups }
 }
 
 export function assessmentPeriods() {

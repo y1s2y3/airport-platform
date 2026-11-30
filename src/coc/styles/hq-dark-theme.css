@@ -1,4 +1,4 @@
-/* COC 指挥部层级 · Figma 深色大屏主题 */
+﻿/* COC 指挥部层级 · Figma 深色大屏主题 */
 .coc-hq-mode {
   --coc-bg: #101d37;
   --coc-card: rgba(82, 110, 131, 0.31);
@@ -2383,3 +2383,44 @@
 .screenshot-mark-popper .el-picker-panel__icon-btn:hover {
   color: #5eeeff;
 }
+
+/* ===== 大屏表单控件统一暗色（输入框 / 下拉 / 日期 / 默认按钮 / 浮层） ===== */
+.coc-hq-mode .el-input__wrapper,
+.coc-hq-mode .el-select__wrapper,
+.coc-hq-mode .el-textarea__inner,
+.coc-hq-mode .el-range-editor.el-input__wrapper {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+  border-radius: 4px;
+}
+.coc-hq-mode .el-input__inner,
+.coc-hq-mode .el-range-input,
+.coc-hq-mode .el-textarea__inner,
+.coc-hq-mode .el-select__selected-item {
+  color: #e6ecf5;
+}
+.coc-hq-mode .el-input__inner::placeholder,
+.coc-hq-mode .el-range-input::placeholder,
+.coc-hq-mode .el-textarea__inner::placeholder {
+  color: rgba(255, 255, 255, 0.45);
+}
+.coc-hq-mode .el-select__placeholder { color: rgba(255, 255, 255, 0.5); }
+.coc-hq-mode .el-select__suffix,
+.coc-hq-mode .el-input__suffix,
+.coc-hq-mode .el-input__prefix { color: rgba(255, 255, 255, 0.55); }
+.coc-hq-mode .el-range-separator { color: rgba(255, 255, 255, 0.6); }
+.coc-hq-mode .el-button:not(.el-button--primary):not(.is-text):not(.is-link) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #dfe6f2;
+}
+.coc-hq-mode .el-button:not(.el-button--primary):not(.is-text):not(.is-link):hover {
+  background: rgba(94, 238, 255, 0.16);
+  border-color: rgba(94, 238, 255, 0.45);
+  color: #ffffff;
+}
+.coc-hq-mode .el-checkbox__label,
+.coc-hq-mode .el-radio__label { color: #dfe6f2; }
+.coc-hq-mode .el-pagination .el-select .el-input__wrapper { min-height: 24px; }
+.coc-hq-mode .el-empty__description p { color: rgba(255, 255, 255, 0.6); }
+

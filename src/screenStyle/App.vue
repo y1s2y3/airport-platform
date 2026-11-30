@@ -3,21 +3,20 @@ import { SHOW_HAZARD_SAMPLING } from '../config/hazardSamplingVisibility.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Aim, ArrowLeft, ArrowRight, Clock, FullScreen, Location, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import SafetyPanel from './components/SafetyPanel.vue'
+import SafetyBarChart from './components/SafetyBarChart.vue'
 import SafetyDetailDialog from './components/SafetyDetailDialog.vue'
 import headerImage from '../coc/assets/hq/header/header-bg.png'
 import aerialImage from './assets/airport-aerial.jpg'
 import situationTabs from './assets/situation-tabs.png'
 import {
-  assessmentPeriods, clockText, dayKey, getAssessmentPreview, getDisplayedWork,
-  getGeneratedInspectionTasks, getInspectionPeriod, getSamplingRowsInRange, getWorkGroups, getWorkRows, groupProjects,
-  hazardStates, loadDashboard, percent, workColor,
+  assessmentPeriods, clockText, dayKey, getAssessmentPreview, getHazardCategoryGroups, getNewHazards,
+  getGeneratedInspectionTasks, getSamplingRowsInRange, getWorkGroups, getWorkRows, groupProjects,
+  hazardStates, loadDashboard, percent,
 } from './dashboardData.js'
 import './styles/screen-style.css'
 
 const WIDTH = 1920
 const HEIGHT = 1080
-const OVERDUE_PAGE_SIZE = 5
-const OVERDUE_PAGE_INTERVAL = 5000
 const REVIEW_BACKLOG_LABEL = '施工全面复查未办结'
 const sections = [
   { key: 'quality', label: '质量态势' },
@@ -32,10 +31,7 @@ const scale = ref(1)
 const now = ref(new Date())
 const today = computed(() => dayKey(now.value))
 const data = shallowRef(loadDashboard(today.value))
-const overduePage = ref(0)
-const overdueList = ref(null)
-const workType = ref('danger')
-const workDate = ref(today.value)
+const hazardScope = ref('安全')
 const detail = ref(null)
 const assessmentPeriod = ref(assessmentPeriods()[0])
 const assessmentGroup = ref('top')
@@ -46,7 +42,6 @@ let focusReturn
 let clockTimer
 let refreshTimer
 let carouselTimer
-let overdueTimer
 
 const clock = computed(() => clockText(now.value))
 const canvasStyle = computed(() => ({ width: WIDTH + 'px', height: HEIGHT + 'px', transform: 'scale(' + scale.value + ')' }))
@@ -64,19 +59,19 @@ const assessmentRank = computed(() => {
 const inspection = computed(() => {
   const generated = getGeneratedInspectionTasks(data.value.tasks, 'month', today.value)
   const overdue = data.value.tasks.filter(row => row.overdue)
-  const { rows: due, exampleMonth } = getInspectionPeriod(data.value.tasks, today.value)
+  const due = data.value.tasks.filter(row => row.dueThisMonth)
   const done = due.filter(row => row.completed).length
   const projects = groupProjects(overdue, data.value.projects).sort((a, b) => b.rows.length - a.rows.length)
-  return { generated, overdue, due, done, projects, exampleMonth }
+  return { generated, overdue, due, done, projects }
 })
-const overduePageCount = computed(() => Math.max(1, Math.ceil(inspection.value.projects.length / OVERDUE_PAGE_SIZE)))
-const overdueStart = computed(() => overduePage.value * OVERDUE_PAGE_SIZE)
-const visibleOverdueProjects = computed(() =>
-  inspection.value.projects.slice(overdueStart.value, overdueStart.value + OVERDUE_PAGE_SIZE),
-)
-watch(overduePageCount, count => {
-  overduePage.value = Math.min(overduePage.value, count - 1)
-})
+const overdueChart = computed(() => inspection.value.projects.slice(0, 5).map((group, index) => ({
+  id: group.id, label: group.name, rank: index + 1, total: group.rows.length,
+  segments: [{ label: '逾期未完成', value: group.rows.length, color: '#ffbc78' }],
+})))
+const assessmentChart = computed(() => assessmentRank.value.map(row => ({
+  id: row.id, label: row.name, rank: row.rank, total: row.points,
+  segments: [{ label: '专项得分', value: row.points, color: assessmentGroup.value === 'top' ? '#67d6ff' : '#ffbc78' }],
+})))
 const hazards = computed(() => {
   const issued = data.value.hazards.filter(row => row.issuedThisMonth)
   const overdue = data.value.hazards.filter(row => row.overdue)
@@ -92,7 +87,7 @@ const hazards = computed(() => {
     angle = end
   }
   return {
-    issued, overdue, byState, newest: data.value.hazards.filter(row => row.newThisMonth).length,
+    issued, overdue, byState,
     fill: stops.length ? 'conic-gradient(' + stops.join(', ') + ')' : '#374e61',
   }
 })
@@ -110,17 +105,34 @@ const sampling = computed(() => {
     review: pending.filter(row => row.stage === 'manager'),
   }
 })
-const displayedWork = computed(() => getDisplayedWork(data.value, workDate.value, workType.value, today.value))
-const workRows = computed(() => displayedWork.value.rows)
-const work = computed(() => getWorkGroups(workRows.value, data.value.projects, workType.value))
-const shownWork = computed(() => work.value.groups.slice(0, 5))
-const workMax = computed(() => work.value.groups[0]?.total || 1)
+const hazardScopes = computed(() => [...new Set(['安全', '质量',
+  ...data.value.hazards.filter(row => row.newThisMonth).map(row => row.category || '未填写'),
+])])
+const newHazards = computed(() => getNewHazards(data.value.hazards, hazardScope.value))
+const hazardChart = computed(() => getHazardCategoryGroups(newHazards.value, hazardScope.value))
+const workRows = computed(() => getWorkRows(data.value, today.value))
+const work = computed(() => getWorkGroups(workRows.value, data.value.projects))
+const workChart = computed(() => work.value.groups.map(group => ({
+  id: group.id, label: group.name, total: group.total,
+  segments: group.counts.map(item => ({
+    ...item, short: item.label.replace(/作业$/, ''),
+  })),
+})))
 const major = computed(() => ({
   overdue: data.value.engineering.filter(row => row.overdue),
-  alerts: data.value.alerts.filter(row => row.status !== '已关闭'),
   active: data.value.engineering.filter(row => row.status === '在施'),
-  superMajor: data.value.engineering.filter(row => row.status === '在施' && row.superMajor),
 }))
+const majorLevels = [
+  { label: '其余危大工程', color: '#65cdf1' },
+  { label: '超危工程', color: '#ffbc78' },
+]
+const majorChart = computed(() => groupProjects(major.value.active, data.value.projects)
+  .map(group => ({
+    id: group.id, label: group.name, total: group.rows.length,
+    segments: majorLevels.map((level, index) => ({
+      ...level, value: group.rows.filter(row => row.superMajor === Boolean(index)).length,
+    })),
+  })).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'zh-CN')))
 
 const spotlight = computed(() => {
   const topics = [
@@ -128,7 +140,7 @@ const spotlight = computed(() => {
     ...(SHOW_HAZARD_SAMPLING ? [{ label: REVIEW_BACKLOG_LABEL, unit: '批', tone: 'cyan', kind: 'sampling', view: 'review', rows: sampling.value.review }] : []),
     { label: '危大工程超期未验收', unit: '项', tone: 'red', kind: 'major', view: 'overdue', rows: major.value.overdue },
     { label: '当日危险作业', unit: '项', tone: 'cyan', kind: 'work', view: 'danger',
-      rows: getWorkRows(data.value, today.value, 'danger') },
+      rows: workRows.value },
   ]
   const items = new Map()
   for (const topic of topics) {
@@ -158,8 +170,7 @@ watch(spotlight, (next, previous) => {
   const newIndex = next.findIndex(point => point.id === currentId)
   focusIndex.value = Math.max(0, newIndex)
 })
-watch(today, (day, previous) => {
-  if (workDate.value === previous) workDate.value = day
+watch(today, () => {
   assessmentPeriod.value = assessmentPeriods()[0]
   reload()
 })
@@ -170,10 +181,6 @@ function resize() {
 
 function reload() {
   data.value = loadDashboard(today.value)
-}
-
-function updateWorkDate(value) {
-  if (value && value <= today.value) workDate.value = value
 }
 
 function stepFocus(step) {
@@ -206,23 +213,17 @@ function handleSectionKeys(event, index) {
   selectSection(target)
 }
 
-function stepOverduePage(step) {
-  const count = overduePageCount.value
-  overduePage.value = (overduePage.value + step + count) % count
-}
-
 function selectAssessmentGroup(group) {
   assessmentGroup.value = group
   assessmentChangedAt = Date.now()
 }
 
-function openDetail(kind, view, projectId, filter) {
+function openDetail(kind, view, projectId, filter, category) {
   focusReturn = document.activeElement
-  detail.value = { kind, view, projectId, filter }
+  detail.value = { kind, view, projectId, filter, category }
 }
 
 function openPin(point, metric = point.metrics[0]) {
-  if (metric.kind === 'work') workDate.value = today.value
   openDetail(metric.kind, metric.view, point.id, metric.filter)
 }
 
@@ -251,11 +252,6 @@ onMounted(() => {
   document.addEventListener('visibilitychange', refreshWhenVisible)
   clockTimer = window.setInterval(() => { now.value = new Date() }, 1000)
   refreshTimer = window.setInterval(refreshWhenVisible, 60000)
-  overdueTimer = window.setInterval(() => {
-    if (activeSection.value !== 'safety' || paused.value || detail.value || document.hidden || overduePageCount.value <= 1) return
-    if (overdueList.value?.matches(':hover') || overdueList.value?.contains(document.activeElement)) return
-    stepOverduePage(1)
-  }, OVERDUE_PAGE_INTERVAL)
   carouselTimer = window.setInterval(() => {
     if (activeSection.value !== 'safety' || paused.value || detail.value || document.hidden) return
     stepFocus(1)
@@ -272,7 +268,6 @@ onBeforeUnmount(() => {
   window.clearInterval(clockTimer)
   window.clearInterval(refreshTimer)
   window.clearInterval(carouselTimer)
-  window.clearInterval(overdueTimer)
 })
 </script>
 
@@ -335,38 +330,20 @@ onBeforeUnmount(() => {
                   <span>逾期未完成</span><strong>{{ inspection.overdue.length }}<small>项</small></strong>
                 </button>
                 <button class="hd-stat" type="button" @click="openDetail('inspection', 'month')">
-                  <span>{{ inspection.exampleMonth ? '到期完成率' : '本月到期完成率' }}</span>
+                  <span>本月到期完成率</span>
                   <strong>{{ percent(inspection.done, inspection.due.length) }}</strong>
                   <em>{{ inspection.done }}/{{ inspection.due.length }} 项</em>
                 </button>
               </div>
-              <div ref="overdueList" class="hd-mini-list" :style="{ '--hd-overdue-page-size': OVERDUE_PAGE_SIZE }">
-                <div class="hd-mini-head">
-                  <span>逾期项目</span>
-                  <span>任务数</span>
-                </div>
-                <div v-if="visibleOverdueProjects.length" :key="overduePage" class="hd-mini-rows">
-                  <button v-for="(group, index) in visibleOverdueProjects" :key="group.id"
-                    type="button" @click="openDetail('inspection', 'overdue', group.id)">
-                    <span><i>{{ overdueStart + index + 1 }}</i>{{ group.name }}</span><b>{{ group.rows.length }} 项</b>
-                  </button>
-                </div>
-                <div v-else class="hd-inline-empty">暂无逾期巡检任务</div>
-                <div v-if="overduePageCount > 1" class="hd-mini-pager" role="group" aria-label="逾期项目分页">
-                  <button type="button" aria-label="上一页逾期项目" @click="stepOverduePage(-1)"><ArrowLeft /></button>
-                  <span>{{ overduePage + 1 }}/{{ overduePageCount }}</span>
-                  <button type="button" aria-label="下一页逾期项目" @click="stepOverduePage(1)"><ArrowRight /></button>
-                </div>
-              </div>
+              <div class="hd-chart-caption"><b>逾期巡检项目 TOP 5</b><span>截至今日</span></div>
+              <SafetyBarChart :rows="overdueChart" unit="项" empty-text="暂无逾期巡检任务"
+                @select="row => openDetail('inspection', 'overdue', row.id)" />
             </SafetyPanel>
 
             <SafetyPanel title="巡检隐患闭环" @details="openDetail('hazards')">
-              <div class="hd-stat-grid hd-stat-compact">
+              <div class="hd-closure-summary">
                 <button class="hd-stat is-amber" type="button" @click="openDetail('hazards', 'overdue')">
                   <span>整改及验收逾期</span><strong>{{ hazards.overdue.length }}<small>条</small></strong>
-                </button>
-                <button class="hd-stat" type="button" @click="openDetail('hazards', 'new')">
-                  <span>本月新增隐患</span><strong>{{ hazards.newest }}<small>条</small></strong>
                 </button>
               </div>
               <div class="hd-ring-row">
@@ -384,79 +361,36 @@ onBeforeUnmount(() => {
               </div>
             </SafetyPanel>
 
-            <SafetyPanel v-if="SHOW_HAZARD_SAMPLING" title="抽检与全面复查" @details="openDetail('sampling')">
-              <div class="hd-sampling-flow">
-                <section class="hd-sampling-step" aria-label="指挥部抽查">
-                  <h3>指挥部抽查</h3>
-                  <button class="hd-stat hd-sampling-wide" type="button" @click="openDetail('sampling', 'coverage')">
-                    <span>本月登记单据抽查覆盖率</span><strong>{{ percent(sampling.covered, sampling.covers) }}</strong>
-                    <em>{{ sampling.covers ? `${sampling.covers} 张中已查 ${sampling.covered} 张` : '本月暂无可抽查单据' }}</em>
-                  </button>
-                </section>
-                <section class="hd-sampling-step" aria-label="监理抽检">
-                  <h3>监理抽检</h3>
-                  <button class="hd-stat is-amber" type="button" @click="openDetail('sampling', 'results')">
-                    <span>本月不合格率</span><strong>{{ percent(sampling.failed, sampling.samples) }}</strong>
-                    <em>{{ sampling.samples ? `${sampling.samples} 张中 ${sampling.failed} 张不合格` : '本月暂无抽检结果' }}</em>
-                  </button>
-                  <button class="hd-stat" type="button" @click="openDetail('sampling', 'sampling')">
-                    <span>未办结</span><strong>{{ sampling.monitor.length }}<small>批</small></strong><em>截至今日</em>
-                  </button>
-                </section>
-                <section class="hd-sampling-step" aria-label="施工全面复查">
-                  <h3>施工全面复查</h3>
-                  <button class="hd-stat hd-sampling-wide is-amber" type="button" @click="openDetail('sampling', 'review')">
-                    <span>未办结</span><strong>{{ sampling.review.length }}<small>批</small></strong><em>截至今日</em>
-                  </button>
-                </section>
+            <SafetyPanel title="本月新增隐患分类" @details="openDetail('hazardCategories', hazardScope)">
+              <div class="hd-chart-caption">
+                <div class="hd-tabs hd-compact-tabs" aria-label="隐患巡检分类">
+                  <button v-for="scope in hazardScopes" :key="scope" type="button"
+                    :aria-pressed="hazardScope === scope" @click="hazardScope = scope">{{ scope }}</button>
+                </div>
+                <span>本月登记 <b>{{ newHazards.length }}</b> 条</span>
               </div>
+              <div v-if="hazardChart.levels.length" class="hd-chart-legend" aria-label="隐患等级图例">
+                <span v-for="level in hazardChart.levels" :key="level.label"><i :style="{ background: level.color }"></i>{{ level.label }}</span>
+              </div>
+              <SafetyBarChart :key="hazardScope" :rows="hazardChart.groups" :page-size="5" unit="条" empty-text="本月暂无新增隐患"
+                @select="(row, segment) => openDetail('hazardCategories', hazardScope, '', segment?.label, row.id)" />
             </SafetyPanel>
           </div>
 
           <div class="hd-column hd-column-right">
-            <SafetyPanel title="当日施工作业" @details="openDetail('work', workType)">
-              <div class="hd-work-toolbar">
-                <div class="hd-tabs hd-compact-tabs">
-                  <button type="button" :aria-pressed="workType === 'danger'" @click="workType = 'danger'">危险作业</button>
-                  <button type="button" :aria-pressed="workType === 'major'" @click="workType = 'major'">危大作业登记</button>
-                </div>
-                <input type="date" :value="workDate" :max="today" aria-label="大屏作业日期"
-                  @change="updateWorkDate($event.target.value)">
-              </div>
-              <div class="hd-work-info">
-                <strong>{{ workRows.length }}<small> 项</small></strong><span>涉及 {{ work.groups.length }} 个项目</span>
-                <span v-if="displayedWork.exampleDate" class="hd-example" title="当天暂无登记，当前展示已有台账样例">示例 {{ displayedWork.exampleDate }}</span>
-              </div>
-              <div v-if="shownWork.length" class="hd-work-chart">
-                <button v-for="group in shownWork" :key="group.id" type="button" @click="openDetail('work', workType, group.id)">
-                  <span :title="group.name">{{ group.name }}</span>
-                  <i class="hd-bar"><i v-for="(item, index) in group.counts" v-show="item.value" :key="item.label"
-                    :title="item.label + ' ' + item.value + ' 项'"
-                    :style="{ width: item.value / workMax * 100 + '%', background: workColor(index) }"></i></i>
-                  <b>{{ group.total }}</b>
-                </button>
-              </div>
-              <div v-else class="hd-work-empty"><i></i><span>当日暂无{{ workType === 'major' ? '危大作业登记' : '危险作业' }}</span></div>
-              <div class="hd-work-legend" aria-label="作业类别图例">
-                <span v-for="(name, index) in work.categories" :key="name"><i :style="{ background: workColor(index) }"></i>{{ name }}</span>
-              </div>
+            <SafetyPanel title="各项目当日危险作业" @details="openDetail('work', 'danger')">
+              <div class="hd-chart-caption"><b>{{ workRows.length }} 条 · {{ work.groups.length }} 个项目</b><span>{{ today }}</span></div>
+              <SafetyBarChart :rows="workChart" :page-size="4" unit="条" counts empty-text="今日暂无危险作业填报"
+                @select="(row, segment) => openDetail('work', 'danger', row.id, segment?.label)" />
             </SafetyPanel>
 
-            <SafetyPanel title="危大工程管控" @details="openDetail('major')">
-              <div class="hd-stat-grid hd-stat-four">
-                <button class="hd-stat is-red" type="button" @click="openDetail('major', 'overdue')">
-                  <span>超期未验收</span><strong>{{ major.overdue.length }}<small>项</small></strong>
-                </button>
-                <button class="hd-stat is-amber" type="button" @click="openDetail('major', 'alerts')">
-                  <span>待处理异常</span><strong>{{ major.alerts.length }}<small>条</small></strong>
-                </button>
-                <button class="hd-stat" type="button" @click="openDetail('major', 'active')">
-                  <span>在施危大</span><strong>{{ major.active.length }}<small>项</small></strong>
-                </button>
-                <button class="hd-stat" type="button" @click="openDetail('major', 'active', '', '超危工程')">
-                  <span>在施超危</span><strong>{{ major.superMajor.length }}<small>项</small></strong>
-                </button>
+            <SafetyPanel title="危大工程管控" @details="openDetail('major', 'active')">
+              <div class="hd-chart-caption"><b>在施危大工程分布</b><span>在施 {{ major.active.length }} 项</span></div>
+              <div v-if="majorChart.length" class="hd-chart-legend" aria-label="危大工程图例">
+                <span v-for="level in majorLevels" :key="level.label"><i :style="{ background: level.color }"></i>{{ level.label }}</span>
               </div>
+              <SafetyBarChart :rows="majorChart" :page-size="5" unit="项" empty-text="暂无在施危大工程"
+                @select="(row, segment) => openDetail('major', 'active', row.id, segment?.label)" />
             </SafetyPanel>
 
             <SafetyPanel title="月度巡检专项考核" @details="openDetail('assessment')">
@@ -467,16 +401,12 @@ onBeforeUnmount(() => {
               <div class="hd-rank-heading">
                 <div class="hd-tabs hd-compact-tabs" aria-label="排名分组">
                   <button type="button" :aria-pressed="assessmentGroup === 'top'" @click="selectAssessmentGroup('top')">前三</button>
-                  <button type="button" :aria-pressed="assessmentGroup === 'bottom'" @click="selectAssessmentGroup('bottom')">倒三</button>
+                  <button type="button" :aria-pressed="assessmentGroup === 'bottom'" @click="selectAssessmentGroup('bottom')">后三</button>
                 </div>
-                <span>按专项指标上限折算</span>
+                <span>演示数据 · 百分制</span>
               </div>
-              <div class="hd-assessment-rank">
-                <button v-for="row in assessmentRank" :key="row.id" type="button" @click="openDetail('assessment', '', row.id)">
-                  <i>{{ row.rank }}</i><span :title="row.name">{{ row.name }}</span><b>{{ row.points }} 分</b>
-                </button>
-                <p v-if="!assessmentRank.length" class="hd-inline-empty">暂无考核样例</p>
-              </div>
+              <SafetyBarChart :rows="assessmentChart" :maximum="100" unit="分" empty-text="暂无考核数据"
+                @select="row => openDetail('assessment', '', row.id)" />
             </SafetyPanel>
           </div>
 
@@ -485,7 +415,7 @@ onBeforeUnmount(() => {
             <div class="hd-map-controls">
               <button type="button" aria-label="上一个重点项目" :disabled="spotlight.length < 2" @click="stepFocus(-1)"><ArrowLeft /></button>
               <button type="button" :aria-label="paused ? '播放项目轮播' : '暂停项目轮播'"
-                :disabled="spotlight.length < 2 && overduePageCount <= 1 && assessmentRows.length <= 3"
+                :disabled="spotlight.length < 2 && assessmentRows.length <= 3"
                 @click="paused = !paused"><component :is="paused ? VideoPlay : VideoPause" /></button>
               <button type="button" aria-label="下一个重点项目" :disabled="spotlight.length < 2" @click="stepFocus(1)"><ArrowRight /></button>
               <button type="button" aria-label="刷新台账" @click="reload"><Refresh /></button>
@@ -504,7 +434,7 @@ onBeforeUnmount(() => {
         </section>
       </div>
     </div>
-    <SafetyDetailDialog v-if="detail" :request="detail" :data="data" :today="today" :work-date="workDate"
-      @close="closeDetail" @update:work-date="updateWorkDate" />
+    <SafetyDetailDialog v-if="detail" :request="detail" :data="data" :today="today"
+      @close="closeDetail" />
   </main>
 </template>

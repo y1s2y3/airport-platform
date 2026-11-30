@@ -4,7 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Close } from '@element-plus/icons-vue'
 import {
-  assessmentPeriods, dateGap, displayTime, getAssessmentPreview, getDisplayedWork, getGeneratedInspectionTasks, getInspectionPeriod,
+  assessmentPeriods, dateGap, displayTime, getAssessmentPreview, getGeneratedInspectionTasks, getHazardCategoryGroups, getNewHazards, getWorkRows,
   getSamplingRowsInRange, groupProjects, hazardStates, inspectionScopes, percent,
 } from '../dashboardData.js'
 
@@ -12,23 +12,27 @@ const props = defineProps({
   request: { type: Object, required: true },
   data: { type: Object, required: true },
   today: { type: String, required: true },
-  workDate: { type: String, required: true },
 })
-const emit = defineEmits(['close', 'update:workDate'])
+const emit = defineEmits(['close'])
 
 const panels = {
   inspection: { title: '巡检执行', source: '巡检管理 · 巡检任务', tabs: { generated: '任务总数', overdue: '当前逾期', month: '本月到期' } },
   hazards: { title: '巡检隐患闭环', source: '巡检管理 · 隐患清单', tabs: { month: '本月下发', overdue: '当前逾期', new: '本月新增' } },
   sampling: { title: '抽检与全面复查', source: '隐患清单汇总 · 隐患问题清单汇总 / 抽检任务 / 施工隐患复查', tabs: { coverage: '指挥部抽查', results: '监理抽检', review: '施工全面复查' } },
-  work: { title: '当日施工作业', source: '施工作业申报 · 每日施工作业 / 危大工程信息登记', tabs: { danger: '危险作业', major: '危大作业登记' } },
-  major: { title: '危大工程管控', source: '危大工程管理 · 危大清单 / 危大工程日历', tabs: { overdue: '超期未验收', alerts: '待处理异常', active: '在施工程' } },
+  hazardCategories: { title: '本月新增隐患分类', source: '巡检管理 · 隐患清单及隐患类别配置', tabs: { 安全: '安全', 质量: '质量' } },
+  work: { title: '各项目当日危险作业', source: '施工作业申报 · 每日施工作业', tabs: { danger: '危险作业' } },
+  major: { title: '危大工程管控', source: '危大工程管理 · 危大清单 / 危大工程日历', tabs: { active: '在施工程', overdue: '超期未验收', alerts: '待处理异常' } },
   assessment: { title: '月度巡检专项考核', source: '考核评分 · 考核排名 / 扣分明细', tabs: {} },
 }
 
 const panel = computed(() => panels[props.request.kind])
+const isHazardCategory = computed(() => props.request.kind === 'hazardCategories')
+const primaryTabs = computed(() => isHazardCategory.value
+  ? Object.fromEntries([...new Set(['安全', '质量', ...props.data.hazards.filter(row => row.newThisMonth).map(row => row.category || '未填写')])].map(scope => [scope, scope]))
+  : panel.value.tabs)
 const router = useRouter()
 const dialog = ref(null)
-const tab = ref(props.request.view || Object.keys(panel.value.tabs)[0])
+const tab = ref(props.request.view || Object.keys(primaryTabs.value)[0])
 const isSampling = computed(() => props.request.kind === 'sampling')
 const samplingPhase = computed(() => tab.value === 'sampling' ? 'results' : tab.value)
 const samplingOutcomeFilters = { coverage: ['未抽查', '已抽查'], results: ['不合格', '合格'] }
@@ -43,17 +47,20 @@ const samplingRange = computed(() => {
 })
 const projectId = ref(props.request.projectId || '')
 const keyword = ref('')
+const hazardCategory = ref(props.request.category || '')
 const inspectionScope = ref('month')
 const filter = ref(isSampling.value && !isSamplingOutcome.value ? '未办结' : props.request.filter || '')
 const periods = assessmentPeriods()
 const period = ref(periods[0]?.id || '')
 const assessmentType = ref('')
-const inspectionPeriod = computed(() => getInspectionPeriod(props.data.tasks, props.today))
+const dueTasks = computed(() => props.data.tasks.filter(row => row.dueThisMonth))
+const newHazards = computed(() => isHazardCategory.value ? getNewHazards(props.data.hazards, tab.value) : [])
+const hazardCategories = computed(() => getHazardCategoryGroups(newHazards.value, tab.value))
 const unknownGeneratedCount = computed(() => props.data.tasks.filter(row => !row.generated).length)
-const workPeriod = computed(() => getDisplayedWork(props.data, props.workDate, tab.value, props.today))
 
 onMounted(() => dialog.value.showModal())
 watch(tab, () => {
+  hazardCategory.value = ''
   filter.value = isSampling.value && !isSamplingOutcome.value ? '未办结' : ''
   if (isSampling.value) setSamplingRange(isSamplingOutcome.value ? 'month' : 'all')
 })
@@ -88,7 +95,7 @@ function inspectionView() {
       row => [row.number, row.categories, row.source, row.generated, row.generatedFrom, row.executor, row.deadline, row.status],
       ['安全', '质量', '其他'], row => row.categories.split('、'))
   }
-  const rows = tab.value === 'overdue' ? props.data.tasks.filter(row => row.overdue) : inspectionPeriod.value.rows
+  const rows = tab.value === 'overdue' ? props.data.tasks.filter(row => row.overdue) : dueTasks.value
   return view(rows, '项目|任务数|已完成|完成率|逾期',
     '任务编号|巡检分类|执行人|截止日期|执行状态|逾期天数',
     group => {
@@ -115,6 +122,16 @@ function hazardView() {
     row => [row.number, row.description, [row.category, row.level].filter(Boolean).join(' / '),
       row.registered, row.issued, row.deadline, [row.status, row.node].filter(Boolean).join(' / '), row.closed],
     hazardStates.map(item => item.label), row => [row.status])
+}
+
+function hazardCategoryView() {
+  const rows = newHazards.value.filter(row => !hazardCategory.value || row.hazardCategory === hazardCategory.value)
+  return view(rows, '项目|本月新增|隐患类别及数量',
+    '整改单号|隐患类别|隐患等级|隐患内容|登记日期|当前状态',
+    group => [group.name, group.rows.length,
+      getHazardCategoryGroups(group.rows, tab.value).groups.map(item => item.label + ' ' + item.total + ' 条').join(' · ')],
+    row => [row.number, row.hazardCategory, row.recordedLevel, row.description, row.registered, row.status],
+    hazardCategories.value.levels.map(level => level.label), row => [row.recordedLevel])
 }
 
 function samplingView() {
@@ -156,12 +173,12 @@ function samplingView() {
 }
 
 function workView() {
-  const rows = workPeriod.value.rows
-  return view(rows, '项目|当日项数|类别及数量', '类别|施工单位|作业区域|作业内容|作业时段|管控措施',
+  const rows = getWorkRows(props.data, props.today)
+  return view(rows, '项目|当日条数|作业类别及数量', '类别|施工单位|作业区域|作业内容|作业时段|管控措施',
     group => {
       const counts = new Map()
       for (const row of group.rows) counts.set(row.category, (counts.get(row.category) || 0) + 1)
-      return [group.name, group.rows.length, [...counts].map(([name, count]) => name + ' ' + count + ' 项').join(' · ')]
+      return [group.name, group.rows.length, [...counts].map(([name, count]) => name + ' ' + count + ' 条').join(' · ')]
     },
     row => [row.category, row.contractor, row.area, row.content, row.time, row.measures],
     [...new Set(rows.map(row => row.category))], row => [row.category])
@@ -183,13 +200,14 @@ function majorView() {
     row => [row.name, row.category, row.superMajor ? '是' : '否', row.status,
       row.parts.filter(part => tab.value !== 'overdue' || part.overdue)
         .map(part => [part.name, part.due || '—', part.acceptance].join(' / ')).join('\n')],
-    ['超危工程', ...new Set(rows.map(row => row.category).filter(Boolean))],
-    row => [row.category, row.superMajor ? '超危工程' : ''])
+    ['超危工程', '其余危大工程', ...new Set(rows.map(row => row.category).filter(Boolean))],
+    row => [row.category, row.superMajor ? '超危工程' : '其余危大工程'])
 }
 
 const currentView = computed(() => {
   if (props.request.kind === 'inspection') return inspectionView()
   if (props.request.kind === 'hazards') return hazardView()
+  if (isHazardCategory.value) return hazardCategoryView()
   if (props.request.kind === 'sampling') return samplingView()
   if (props.request.kind === 'work') return workView()
   if (props.request.kind === 'major') return majorView()
@@ -245,8 +263,8 @@ function handleBackdrop(event) {
       </header>
 
       <div v-if="currentView" class="hd-dialog-controls" :class="{ 'hd-sampling-controls': isSampling }">
-        <div class="hd-tabs" :aria-label="isSampling ? '抽查环节' : '明细视图'">
-          <button v-for="(label, id) in panel.tabs" :key="id" type="button" :aria-pressed="activeTab === id"
+        <div v-if="Object.keys(primaryTabs).length > 1" class="hd-tabs" :aria-label="isSampling ? '抽查环节' : '明细视图'">
+          <button v-for="(label, id) in primaryTabs" :key="id" type="button" :aria-pressed="activeTab === id"
             @click="activeTab !== id && (tab = id)">{{ label }}</button>
         </div>
         <div v-if="isSampling && samplingPhase === 'results'" class="hd-tabs" aria-label="监理抽检视图">
@@ -268,10 +286,12 @@ function handleBackdrop(event) {
             v-model="inspectionScope">
             <option v-for="scope in inspectionScopes" :key="scope.value" :value="scope.value">{{ scope.label }}</option>
           </select>
-          <input v-if="request.kind === 'work'" type="date" aria-label="作业日期" :value="workDate" :max="today"
-            @change="emit('update:workDate', $event.target.value)">
-          <select v-if="currentView.filters.length" v-model="filter" aria-label="筛选明细">
-            <option value="">全部条件</option>
+          <select v-if="isHazardCategory && hazardCategories.groups.length" v-model="hazardCategory" aria-label="隐患类别">
+            <option value="">全部类别</option>
+            <option v-for="item in hazardCategories.groups" :key="item.id" :value="item.id">{{ item.label }} · {{ item.total }} 条</option>
+          </select>
+          <select v-if="currentView.filters.length" v-model="filter" :aria-label="isHazardCategory ? '隐患等级' : '筛选明细'">
+            <option value="">{{ isHazardCategory ? '全部等级' : '全部条件' }}</option>
             <option v-for="item in currentView.filters" :key="item">{{ item }}</option>
           </select>
           <input v-if="!projectId" v-model="keyword" type="search" aria-label="搜索项目" placeholder="搜索项目">
@@ -285,15 +305,13 @@ function handleBackdrop(event) {
             <span>{{ detailRows.length }} 条</span>
           </template>
           <template v-else>
-            <strong>{{ panel.tabs[activeTab] }}</strong><span>{{ groups.length }} 个项目</span>
-            <span v-if="request.kind === 'work'">{{ workDate }}</span>
+            <strong>{{ primaryTabs[activeTab] }}</strong><span>{{ groups.length }} 个项目</span>
           </template>
           <span v-if="isSampling && tab === 'coverage'">抽查结论截至今日</span>
-          <span v-if="request.kind === 'work' && workPeriod.exampleDate" class="hd-example">当日暂无登记 · 台账示例 {{ workPeriod.exampleDate }}</span>
+          <span v-if="request.kind === 'work'">{{ today }}</span>
           <span v-if="request.kind === 'inspection' && tab === 'generated' && unknownGeneratedCount">
             {{ unknownGeneratedCount }} 条历史任务无生成日期，仅计入「全部」
           </span>
-          <span v-if="request.kind === 'inspection' && tab === 'month' && inspectionPeriod.exampleMonth" class="hd-example">本月暂无到期任务 · 台账示例 {{ inspectionPeriod.exampleMonth }}</span>
         </div>
         <div class="hd-table-wrap">
           <table v-if="!projectId && groups.length">

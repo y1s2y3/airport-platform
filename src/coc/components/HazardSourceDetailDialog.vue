@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 /**
  * 隐患统计来源卡 · 明细弹层
  * 巡检 / 监理例会 / 调度：字段与筛选对齐对应后台模块
@@ -179,6 +179,7 @@ function rawStatus(row) {
       <span class="src-more-count">共 {{ filtered.length }} 条</span>
       <div class="src-more-filters">
         <el-select
+          :popper-class="'coc-dark-popper'"
           v-model="typeFilter"
           clearable
           size="small"
@@ -190,6 +191,7 @@ function rawStatus(row) {
           <el-option v-if="channel === 'dispatch'" label="其他" value="other" />
         </el-select>
         <el-select
+          :popper-class="'coc-dark-popper'"
           v-model="statusFilter"
           clearable
           size="small"
@@ -415,4 +417,25 @@ function rawStatus(row) {
   color: var(--coc-text-muted, #909399);
   padding: 24px 8px;
 }
+/* 调度隐患明细：筛选控件的暗色处理（与面板其他控件一致） */
+.src-more-toolbar :deep(.el-input__wrapper),
+.src-more-toolbar :deep(.el-select__wrapper) {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+  border-radius: 4px;
+}
+.src-more-toolbar :deep(.el-input__inner),
+.src-more-toolbar :deep(.el-select__selected-item) { color: #e6ecf5; }
+.src-more-toolbar :deep(.el-input__inner::placeholder) { color: rgba(255, 255, 255, 0.45); }
+.src-more-toolbar :deep(.el-select__placeholder) { color: rgba(255, 255, 255, 0.5); }
+.src-more-toolbar :deep(.el-button:not(.el-button--primary):not(.is-text):not(.is-link)) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #dfe6f2;
+}
+.src-more-toolbar :deep(.el-select__suffix),
+.src-more-toolbar :deep(.el-input__suffix),
+.src-more-toolbar :deep(.el-input__prefix) { color: rgba(255, 255, 255, 0.55); }
 </style>
+
+
