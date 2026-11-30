@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 import { getInspectionTaskPhotos } from '../../../utils/inspectionTaskPhotos.js'
 import { getInspectionTaskForRectification } from '../../../mock/mobileInspectionTasks'
 import InspectionPhotoList from '../../../components/InspectionPhotoList.vue'
@@ -152,6 +152,8 @@ function removeInspectionHazard(index) {
 }
 
 const usesHandlingLabels = computed(() => ['施工验收', '总监验收', '审批', '项目部长确认'].includes(props.todo.inspectionBizType))
+/** 施工验收 / 总监验收 / 指挥部项目经理确认 / 项目部长确认 / 作废审批：办理页不显示办理时间，提交时按当天落库 */
+const hideProcessDate = computed(() => usesHandlingLabels.value || props.todo?.inspectionBizType === '作废审批')
 const inspectionActionMeta = computed(() => {
   const type = props.todo?.inspectionBizType || '巡检'
   const map = {
@@ -176,7 +178,7 @@ const processDateLabel = computed(() => {
   if (usesHandlingLabels.value) return '办理日期'
   return ({ 整改: '整改日期', 复查: '复核日期' })[props.todo.inspectionBizType] || '审批日期'
 })
-const remarkRequired = computed(() => !(['施工验收', '总监验收', '作废审批'].includes(props.todo?.inspectionBizType) && inspectionForm.decision === 'pass'))
+const remarkRequired = computed(() => !(['施工验收', '总监验收', '审批', '项目部长确认', '作废审批'].includes(props.todo?.inspectionBizType) && inspectionForm.decision === 'pass'))
 
 const personalCheckTree = computed(() => {
   const detail = props.todo?.detail || {}
@@ -656,6 +658,7 @@ async function onSubmit() {
       </template>
       <template v-else>
         <el-form-item
+          v-if="!hideProcessDate"
           :label="processDateLabel"
           required
         >
@@ -935,3 +938,4 @@ async function onSubmit() {
   border-style: dashed;
 }
 </style>
+

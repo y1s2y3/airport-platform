@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import { canExecuteInspectionStep } from '../../utils/inspectionWorkflowIdentity'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -51,8 +51,12 @@ function handleReview(pass) {
     return
   }
   if (!reviewDate.value) {
-    ElMessage.warning(`请选择${acceptanceStage.value ? actionInputLabel.value : actionLabel.value}日期`)
-    return
+    if (acceptanceStage.value) {
+      reviewDate.value = today()
+    } else {
+      ElMessage.warning(`请选择${actionLabel.value}日期`)
+      return
+    }
   }
   const ok = submitInspectionWorkflowStep(rid.value, expectedStage.value, pass, {
     date: reviewDate.value,
@@ -93,7 +97,7 @@ function goBack() {
 
       <div v-if="canHandle" class="sc review">
         <div class="sct">{{ actionLabel }}意见</div>
-        <div class="fr"><span class="fl-label">{{ actionInputLabel }}日期 <i class="req">*</i></span><input type="date" v-model="reviewDate" class="fi-input" /></div>
+        <div v-if="!acceptanceStage" class="fr"><span class="fl-label">{{ actionInputLabel }}日期 <i class="req">*</i></span><input type="date" v-model="reviewDate" class="fi-input" /></div>
         <div class="fr">
           <span class="fl-label">{{ actionInputLabel }}意见 <i v-if="!acceptanceStage" class="req">*</i></span>
           <textarea v-model="reviewComment" class="fta" :placeholder="acceptanceStage ? `${actionInputLabel}意见（通过选填，不通过必填）` : `请输入${actionLabel}意见`" rows="3"></textarea>

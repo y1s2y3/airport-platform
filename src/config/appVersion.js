@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 应用版本与更新说明
  * - 格式：v{BASE}.x（x 从 0 起，每次 GitHub Pages 成功发布后 +1）
  * - 由 scripts/bump-pages-version.mjs 在发布流水线中递增 patch
@@ -7,7 +7,7 @@
 export const APP_VERSION_BASE = '3.1.1'
 
 /** GitHub Pages 发布序号（从 0 开始；仓库内为「当前即将发布 / 下一版」序号） */
-export const APP_VERSION_PATCH = 20
+export const APP_VERSION_PATCH = 21
 
 export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
 
@@ -20,8 +20,10 @@ export const VERSION_CHANGELOG = [
     version: APP_VERSION,
     date: '2026-11-30',
     highlights: [
-      '巡检与调度隐患：整改人、复查人统一改名为「施工单位整改人」「监理单位复核人」，新增表单、详情、清单与导出同步。',
-      '巡检任务详情：隐患块补显示「下发整改单抄送人」「整改单完成抄送人」，留空显示「未设置」（此前只在有 hasRectify 标记时显示，演示单看不到）。',
+      '巡检与调度隐患：施工单位项目经理验收、监理总监验收、指挥部项目经理确认、项目部长确认、作废审批五个节点，处理页不再显示办理时间，提交按当天日期落库（网页端、移动端、建管 APP 一致）。',
+      '指挥部项目经理确认、项目部长确认：「办理意见」通过时可不填，不通过时必填；调度隐患同样处理。',
+      '巡检任务详情补显示「下发整改单抄送人」「整改单完成抄送人」，留空显示「未设置」（此前演示单看不到）。',
+      '整改人、复查人在新增表单与详情页统一改名为「施工单位整改人」「监理单位复核人」，巡检与调度隐患同步。',
       'COC 大屏：表单控件统一暗色（输入框、下拉、文本域、日期区间、默认按钮），巡检隐患明细、调度隐患明细、隐患清单汇总三个弹窗与分页同步暗化，后台页面不受影响。',
     ],
   },
@@ -1179,3 +1181,5 @@ export function getChangelogByVersion(version = APP_VERSION) {
 export function getPublishedChangelogs() {
   return VERSION_CHANGELOG.filter((item) => item.version !== APP_VERSION)
 }
+
+

@@ -1,4 +1,4 @@
-import { ElMessage } from 'element-plus'
+﻿import { ElMessage } from 'element-plus'
 import {
   finishPersonalTodo,
   handleSubcontractorTodo,
@@ -101,8 +101,10 @@ export function usePersonalTodoSubmit({ todo, todoId, goBack }) {
     if (!handleStage) return ElMessage.warning('办理失败，请确认当前隐患节点未变化')
     if (!form.processDate) return ElMessage.warning('请选择办理日期')
     const remark = form.remark.trim()
-    if (!remark) return ElMessage.warning('请填写办理意见')
     const pass = form.decision === 'pass'
+    // 指挥部项目经理确认、项目部长确认：通过时办理意见可不填，不通过必填
+    const optionalOnPass = ['指挥部项目经理确认', '项目部长确认'].includes(hazard.currentNode) && pass
+    if (!remark && !optionalOnPass) return ElMessage.warning('请填写办理意见')
     const result = handleStage(hazard.id, { pass, remark, date: form.processDate })
     if (!result) return ElMessage.warning('办理失败，请确认当前隐患节点未变化')
     const handleLabel = hazard.currentNode + (pass ? '通过' : '不通过')
@@ -398,7 +400,7 @@ export function usePersonalTodoSubmit({ todo, todoId, goBack }) {
       if (bizType === '整改' && inspectionForm.attachments.length === 0) {
         return ElMessage.warning('请至少上传一张整改照片')
       }
-      const optionalOnPass = ['施工验收', '总监验收', '作废审批'].includes(bizType) && inspectionForm.decision === 'pass'
+      const optionalOnPass = ['施工验收', '总监验收', '审批', '项目部长确认', '作废审批'].includes(bizType) && inspectionForm.decision === 'pass'
       if (!inspectionForm.remark.trim() && !optionalOnPass) {
         return ElMessage.warning(`请填写${inspectionActionMeta.remarkLabel}`)
       }
@@ -676,3 +678,4 @@ export function usePersonalTodoSubmit({ todo, todoId, goBack }) {
     submitInspectionHandle,
   }
 }
+

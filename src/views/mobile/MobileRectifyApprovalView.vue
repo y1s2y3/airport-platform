@@ -42,12 +42,11 @@ function handleApproval(pass) {
     ElMessage.error('未找到整改单，无法办理')
     return
   }
-  if (!processDate.value) {
-    ElMessage.warning(`请选择${formMeta.dateLabel}`)
-    return
-  }
-  if (!processComment.value.trim()) {
-    ElMessage.warning(`请输入${formMeta.commentLabel}`)
+  // 指挥部项目经理确认、项目部长确认：办理页不再选择办理时间，按当天落库
+  if (!processDate.value) processDate.value = today()
+  // 通过时办理意见可不填，不通过必填
+  if (!pass && !processComment.value.trim()) {
+    ElMessage.warning(`不通过时请输入${formMeta.commentLabel}`)
     return
   }
   if (!canHandle.value) return
@@ -87,12 +86,8 @@ function goBack() {
       <div v-if="canHandle" class="sc">
         <div class="sct">{{ approvalLabel }}意见</div>
         <div class="fr">
-          <span class="fl-label">{{ formMeta.dateLabel }} <i class="req">*</i></span>
-          <input v-model="processDate" type="date" class="fi-input" />
-        </div>
-        <div class="fr">
-          <span class="fl-label">{{ formMeta.commentLabel }} <i class="req">*</i></span>
-          <textarea v-model="processComment" class="fta" rows="3" placeholder="请输入办理意见" />
+          <span class="fl-label">{{ formMeta.commentLabel }}</span>
+          <textarea v-model="processComment" class="fta" rows="3" placeholder="通过可不填，不通过必填" />
         </div>
         <div class="ra" role="group" aria-label="办理结果">
           <span class="fl-label">办理结果 <i class="req">*</i></span>
@@ -128,3 +123,4 @@ function goBack() {
 .ab:disabled { opacity:.55; cursor:not-allowed; }
 
 </style>
+
