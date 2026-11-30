@@ -49,8 +49,13 @@ export function signedInInspectionUser() {
     : { id: '', name: '', label: '' }
 }
 
-function isBuiltInInspectionExample(record) {
-  return record?.workflowExample && record.id?.startsWith('inspection-example-')
+function isBuiltInInspectionExample(record, stage = currentWorkflowStep(record)?.key) {
+  if (record?.workflowExample && record.id?.startsWith('inspection-example-')) return true
+  if (stage === 'voidApproval' || !/^#\/(?:app|mobile)\/rectify(?:[/?]|$)/.test(globalThis.location?.hash || '')) return false
+  if (record?.flowExample && record.id?.startsWith('flow-')) return true
+  if (record?.legacyWorkflowExample && /^rec-\d+$/.test(record.id)) return true
+  // 个人作废演示单在原整改流程中由生成该单的登录人演练。
+  return record?.voidDemoScope && record.id?.startsWith('inspection-void-demo-') && isInspectionRecordInitiator(record)
 }
 
 export function inspectionWorkflowActor(record) {
@@ -76,7 +81,7 @@ export function canExecuteInspectionStep(record, stage) {
   const step = currentWorkflowStep(record)
   if (step?.key !== stage) return false
   // 内置演示单允许登录账号演练当前节点，办理记录仍使用实际登录身份。
-  if (isBuiltInInspectionExample(record) && inspectionWorkflowActor(record).id) return true
+  if (isBuiltInInspectionExample(record, stage) && inspectionWorkflowActor(record).id) return true
   if (stage === 'voidApproval') return isInspectionVoidApprover(record)
   return matchesInspectionPerson(step.actor, record.projectId || record.project_id)
 }

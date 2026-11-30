@@ -149,8 +149,8 @@ const todoSourceLabel = computed(() => {
 
 function goBack() {
   const tab = fromTab.value
-  if (tab === 'started' && route.query.returnTo === '/mobile/messages') {
-    router.push({ path: '/mobile/messages', query: { tab: 'initiated' } })
+  if (route.query.returnTo === '/mobile/messages' && ['started', 'todo'].includes(tab)) {
+    router.push({ path: '/mobile/messages', query: tab === 'started' ? { tab: 'initiated' } : {} })
     return
   }
   const returnLocation = personalCenterReturnLocation(route.query, tab)

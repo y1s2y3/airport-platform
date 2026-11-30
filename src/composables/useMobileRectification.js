@@ -447,9 +447,11 @@ function ensurePerProjectCoverage() {
   const wanted = ['rectify', 'contractorAcceptance', 'review', 'directorAcceptance', 'approval', 'departmentConfirmation', 'closed']
   const exemplar = {}
   for (const row of mobileRectificationRecords) {
+    if (row.deletion || !isDemoScaffoldRecord(row)) continue
     const stage = stageOf(row)
     if (stage && !exemplar[stage]) exemplar[stage] = row
   }
+  const existingIds = new Set(mobileRectificationRecords.map(row => row.id))
   const projects = new Map()
   for (const row of mobileRectificationRecords) {
     if (row.project) projects.set(row.project, { id: row.projectId || row.project, label: row.project })
@@ -460,11 +462,16 @@ function ensurePerProjectCoverage() {
       if (have.has(stage)) continue
       const base = exemplar[stage]
       if (!base) continue
+      const templateId = `flow-${project.id}-${stage}`
+      let id = templateId
+      let sequence = 0
+      while (existingIds.has(id)) id = `${templateId}-demo-${++sequence}`
+      existingIds.add(id)
       const clone = {
         ...base,
-        id: `flow-${project.id}-${stage}`,
-        demoTemplateId: `${base.demoTemplateId || base.id}-${project.id}-${stage}`,
-        rectifyNo: `ZG-${project.id}-${stage}`,
+        id,
+        demoTemplateId: templateId,
+        rectifyNo: `ZG-${project.id}-${stage}${sequence ? `-D${sequence}` : ''}`,
         projectId: project.id,
         project: label,
         flowExample: true,

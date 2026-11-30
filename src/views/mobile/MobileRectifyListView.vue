@@ -13,7 +13,7 @@ defineProps({
   embedded: { type: Boolean, default: false },
 })
 
-import { RECTIFICATION_STATUSES, currentWorkflowStep, currentWorkflowLabel, isInspectionRectificationReturned } from '../../utils/inspectionRectificationWorkflow'
+import { RECTIFICATION_STATUSES, currentWorkflowStep, currentWorkflowLabel } from '../../utils/inspectionRectificationWorkflow'
 const router = useRouter()
 const route = useRoute()
 const { rectifyBase, tasksBase } = useMobileRouteBase()
@@ -61,30 +61,26 @@ const statusStyles = {
   '已作废': { color:'#656b75', bg:'#edf0f4' },
 }
 
-function goExecute(id) { router.push(`${rectifyBase.value}/${id}/execute?tab=${activeTab.value}`) }
-function goReview(id) { router.push(`${rectifyBase.value}/${id}/review?tab=${activeTab.value}`) }
-function goApproval(id) { router.push(`${rectifyBase.value}/${id}/approval?tab=${activeTab.value}`) }
-function goDetail(id) { router.push(`${rectifyBase.value}/${id}?tab=${activeTab.value}`) }
-function goBack() { router.push(tasksBase.value) }
-
-function canHandleReview(item, step = currentWorkflowStep(item)) {
-  return item.status === '待复查' && ['approval', 'departmentConfirmation'].includes(step?.key)
-    && canExecuteInspectionStep(item, step.key)
+const mobileHandlingPaths = {
+  rectify: '/execute',
+  contractorAcceptance: '/review',
+  review: '/review',
+  directorAcceptance: '/review',
+  approval: '/approval',
+  departmentConfirmation: '/approval',
 }
 
 function onCardClick(item) {
-  const step = currentWorkflowStep(item)
-  // 作废审批中：作废审批人点卡片直接进审批页，其他人进详情查看「作废中」状态。
-  if (step?.key === 'voidApproval') {
-    return canExecuteInspectionStep(item, 'voidApproval') ? goApproval(item.id) : goDetail(item.id)
-  }
-  if (!canExecuteInspectionStep(item, step?.key)) return goDetail(item.id)
-  // 「待整改」只剩施工单位整改；施工单位项目经理验收、监理复核、总监验收都在「待验收」。
-  if (item.status === '待整改') return goExecute(item.id)
-  if (item.status === '待验收') return goReview(item.id)
-  if (canHandleReview(item, step)) return goApproval(item.id)
-  return goDetail(item.id)
+  const stage = currentWorkflowStep(item)?.key
+  const handlingPath = mobileHandlingPaths[stage]
+  const suffix = handlingPath && canExecuteInspectionStep(item, stage) ? handlingPath : ''
+  router.push({
+    path: `${rectifyBase.value}/${encodeURIComponent(item.id)}${suffix}`,
+    query: { tab: activeTab.value },
+  })
 }
+
+function goBack() { router.push(tasksBase.value) }
 </script>
 
 <template>
@@ -157,20 +153,6 @@ function onCardClick(item) {
           <span v-else-if="item.status === '已作废'">作废时间：{{ item.closeDate || '--' }}</span>
           <span v-else-if="item.status === '已关闭'">已关闭：{{ item.closeDate }}</span>
           <button
-            v-if="isInspectionRectificationReturned(item) && canExecuteInspectionStep(item, 'rectify')"
-            type="button"
-            class="rec-process"
-            @click.stop="goExecute(item.id)"
-            @keydown.stop
-          >编辑</button>
-          <button
-            v-if="canHandleReview(item)"
-            type="button"
-            class="rec-process"
-            @click.stop="goApproval(item.id)"
-            @keydown.stop
-          >处理</button>
-          <button
             v-if="canDeleteInspectionRectification(item)"
             type="button"
             class="rec-delete"
@@ -222,5 +204,4 @@ function onCardClick(item) {
 .rec-card:focus-visible { outline:2px solid #8f0045; outline-offset:2px; }
 .rec-delete { min-height:34px; padding:4px 12px; border:1px solid #f2cbc6; border-radius:6px; background:#fff5f4; color:#b52f22; cursor:pointer; }
 .m-empty { text-align:center; padding:40px 0; color:#999; font-size:14px; }
-.rec-process { margin-left:auto; padding:4px 10px; border:1px solid #8f0045; border-radius:5px; color:#8f0045; background:#fff; font-size:12px; cursor:pointer; }
 </style>

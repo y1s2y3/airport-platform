@@ -6,10 +6,10 @@ import { ElMessage } from 'element-plus'
 import { getLatestInspectionRectification, getVisibleMobileRectification, submitInspectionRectification } from '../../composables/useMobileRectification'
 import { useInspectionRectificationPhotoPreviews } from '../../composables/useInspectionRectificationPhotoPreviews'
 import { validateAttachFile } from '../../constants/attachmentUpload.js'
-import { useMobileRouteBase } from '../../composables/useMobileRouteBase'
-import MobileRectifyBasicInfo from '../../components/MobileRectifyBasicInfo.vue'
+import { useMobileRouteBase, usePendingVoidDetailRedirect } from '../../composables/useMobileRouteBase'
+import MobileRectifyDetailView from './MobileRectifyDetailView.vue'
 
-import { workflowFlowRecords, currentWorkflowStep, isInspectionRectificationReturned } from '../../utils/inspectionRectificationWorkflow'
+import { currentWorkflowStep, isInspectionRectificationReturned } from '../../utils/inspectionRectificationWorkflow'
 
 function today() {
  const date = new Date()
@@ -22,6 +22,7 @@ const { rectifyBase } = useMobileRouteBase()
 const rid = computed(() => route.params.id)
 
 const record = computed(() => getVisibleMobileRectification(rid.value))
+usePendingVoidDetailRedirect(record)
 const missing = computed(() => !record.value)
 const isRectification = computed(() => currentWorkflowStep(record.value)?.key === 'rectify')
 const canHandle = computed(() => isRectification.value && canExecuteInspectionStep(record.value, 'rectify'))
@@ -29,7 +30,6 @@ const canHandle = computed(() => isRectification.value && canExecuteInspectionSt
 const rectDate = ref(today())
 const rectPhotos = ref([])
 const rectNote = ref('')
-const flowCollapsed = ref(false)
 const submitting = ref(false)
 const editingReturned = computed(() => canHandle.value && isInspectionRectificationReturned(record.value))
 const photoPreviews = useInspectionRectificationPhotoPreviews()
@@ -55,8 +55,6 @@ watch([rid, editingReturned], async () => {
   const restored = await photoPreviews.load(previous.photos)
   if (restored) rectPhotos.value = restored
 }, { immediate: true })
-
-const flowRecords = computed(() => workflowFlowRecords(record.value))
 
 function triggerPhoto() {
   const input = document.createElement('input')
@@ -119,11 +117,6 @@ function goBack() {
   const tab = route.query.tab
   router.push(tab ? `${rectifyBase.value}?tab=${tab}` : rectifyBase.value)
 }
-
-function displayPhotos(list) {
-  if (!list?.length) return '--'
-  return list.join('、')
-}
 </script>
 
 <template>
@@ -136,37 +129,7 @@ function displayPhotos(list) {
     <div v-if="missing" class="empty-tip">未找到该整改单，请返回列表重试。</div>
 
     <template v-else>
-      <div v-if="!isRectification" class="empty-tip">当前节点：{{ record.currentNode || '流程结束' }}</div>
-      <MobileRectifyBasicInfo :record="record" />
-
-      <div class="section">
-        <div class="section-title collapsible" @click="flowCollapsed = !flowCollapsed">
-          <span>流程记录</span>
-          <span class="ca">{{ flowCollapsed ? '展开 ▸' : '收起 ▾' }}</span>
-        </div>
-        <div v-show="!flowCollapsed" class="fl">
-          <div v-for="(f, i) in flowRecords" :key="i" class="fi" :class="{ cur: f.cur }">
-            <div class="fd" :class="{ cur: f.cur }"></div>
-            <div class="fc">
-              <div class="fc-row">
-                <span class="fa">{{ f.a }}</span>
-                <span class="fd2">{{ f.d || '进行中' }}</span>
-              </div>
-              <span class="fd2">处理人：{{ f.by || '--' }}</span>
-              <span v-if="f.dt" class="fdl">{{ f.dt }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="sc">
-        <div class="sct">隐患信息</div>
-        <div class="ir"><span class="il">隐患类别</span><span>{{ record.hazardCategory || '安全管理' }}</span></div>
-        <div class="ir"><span class="il">隐患等级</span><span>{{ record.hazardLevel || '未设置' }}</span></div>
-        <div class="ir"><span class="il">整改要求</span><span style="white-space:pre-wrap">{{ record.rectifyRequirement || '未填写' }}</span></div>
-        <div class="ir"><span class="il">隐患说明</span><span>{{ record.hazard || '--' }}</span></div>
-        <div class="ir"><span class="il">隐患照片</span><span>{{ displayPhotos(record.hazardPhotos) }}</span></div>
-      </div>
+      <MobileRectifyDetailView :record="record" embedded />
 
       <div v-if="canHandle" class="sc">
         <div class="sct">{{ editingReturned ? '编辑上次整改内容' : '本次整改' }}</div>
@@ -202,8 +165,6 @@ function displayPhotos(list) {
 
 .sc { background:#fff; border-radius:10px; padding:14px 16px; margin:12px 16px; box-shadow:0 1px 3px rgba(0,0,0,0.04); }
 .sct { font-size:13px; font-weight:600; color:#1f2329; margin-bottom:10px; padding-left:8px; border-left:3px solid #8f0045; }
-.ir { display:flex; gap:6px; font-size:13px; line-height:1.6; margin-bottom:4px; }
-.il { color:#999; flex-shrink:0; width:68px; }
 
 .fr { display:flex; gap:8px; margin-bottom:12px; align-items:flex-start; }
 .fl-label { color:#666; flex-shrink:0; width:72px; font-size:13px; padding-top:4px; }
@@ -216,22 +177,6 @@ function displayPhotos(list) {
 .pd { position:absolute; top:2px; right:2px; width:18px; height:18px; border-radius:50%; border:none; background:rgba(0,0,0,0.4); color:#fff; font-size:10px; cursor:pointer; }
 .pa { width:68px; height:68px; border:1.5px dashed #ddd; border-radius:8px; background:#fafafa; font-size:12px; color:#999; cursor:pointer; }
 
-.section { background:#fff; border-radius:10px; padding:12px 16px 6px; margin:12px 16px; box-shadow:0 1px 3px rgba(0,0,0,0.04); }
-.section-title { font-size:14px; font-weight:600; color:#1f2329; margin-bottom:8px; padding-left:10px; border-left:3px solid #8f0045; }
-.section-title.collapsible { cursor:pointer; display:flex; align-items:center; justify-content:space-between; }
-.ca { font-size:12px; color:#999; font-weight:400; }
-.fl { padding-left:6px; }
-.fi { display:flex; gap:10px; padding-bottom:14px; position:relative; }
-.fi::before { content:''; position:absolute; left:7px; top:15px; bottom:0; width:1px; background:#e0e0e0; }
-.fi:last-child::before { display:none; }
-.fd { width:14px; height:14px; border-radius:50%; background:#4285f4; flex-shrink:0; margin-top:2px; }
-.fd.cur { background:#8f0045; box-shadow:0 0 0 3px #fceef4; }
-.fc { display:flex; flex-direction:column; gap:4px; flex:1; }
-.fc-row { display:flex; justify-content:space-between; align-items:baseline; width:100%; }
-.fa { font-size:13px; color:#1f2329; font-weight:500; }
-.fd2 { font-size:12px; color:#999; flex-shrink:0; }
-.fdl { font-size:11px; color:#606266; background:#f5f7fa; padding:2px 8px; border-radius:4px; display:inline-block; }
-.fi.cur .fa { color:#8f0045; font-weight:600; }
 
 .bb { position:sticky; bottom:0; background:#fff; border-top:1px solid #eee; padding:10px 16px; padding-bottom:calc(10px+env(safe-area-inset-bottom,0)); }
 .sb { width:100%; padding:14px; border:none; border-radius:10px; background:#8f0045; color:#fff; font-size:16px; font-weight:600; cursor:pointer; }

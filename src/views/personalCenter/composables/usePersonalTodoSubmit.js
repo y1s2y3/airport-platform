@@ -337,7 +337,7 @@ export function usePersonalTodoSubmit({ todo, todoId, goBack }) {
     afterSubmit(approved ? '审批通过' : '审批驳回', approved ? '已审批通过' : '已驳回')
   }
 
-  async function submitInspectionHandle(inspectionForm, inspectionActionMeta) {
+  async function submitInspectionHandle(inspectionForm, inspectionActionMeta, processDateLabel) {
     const row = todo.value
     if (!row) return
     const bizType = row.inspectionBizType
@@ -392,7 +392,7 @@ export function usePersonalTodoSubmit({ todo, todoId, goBack }) {
     } else {
       if (!inspectionForm.processDate) {
         return ElMessage.warning(
-          `请选择${bizType === '整改' ? '整改' : bizType === '复查' ? '复查' : '审批'}日期`,
+          `请选择${processDateLabel || (bizType === '整改' ? '整改日期' : bizType === '复查' ? '复查日期' : '审批日期')}`,
         )
       }
       if (bizType === '整改' && inspectionForm.attachments.length === 0) {

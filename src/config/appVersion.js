@@ -17,6 +17,15 @@ export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
  */
 export const VERSION_CHANGELOG = [
   {
+    version: 'v3.1.1.15',
+    date: '2026-11-30',
+    highlights: [
+      '巡检和 COC 调度隐患的验收、确认节点统一显示办理日期、办理结果和办理意见。',
+      '移动端整改台账点击待整改、待验收或待复查卡片即可查看详情并办理，修复 COC 调度室演示整改单的办理入口。',
+      '作废中的整改单在台账只显示原状态，进入详情才显示作废中标记。作废申请和审批记录在个人中心对应流程查看。',
+    ],
+  },
+  {
     version: 'v3.1.1.14',
     date: '2026-11-30',
     highlights: [

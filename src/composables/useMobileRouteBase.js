@@ -1,5 +1,6 @@
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { isInspectionVoidPending } from '../utils/inspectionRectificationWorkflow'
 
 /**
  * 建管 APP（/app/*）与桌面端「移动端」菜单（/mobile/*）共用同一套页面组件。
@@ -19,4 +20,13 @@ export function useMobileRouteBase() {
     /** 上一级：APP 内回到业务功能，桌面端回到工作台 */
     bizHome: computed(() => (inApp.value ? '/app/biz' : '/')),
   }
+}
+
+export function usePendingVoidDetailRedirect(record) {
+  const route = useRoute()
+  const router = useRouter()
+  const { rectifyBase } = useMobileRouteBase()
+  watch(() => isInspectionVoidPending(record.value) ? record.value.id : '', id => {
+    if (id) router.replace({ path: `${rectifyBase.value}/${encodeURIComponent(id)}`, query: route.query })
+  }, { immediate: true })
 }

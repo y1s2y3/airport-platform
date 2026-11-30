@@ -16,10 +16,13 @@ import { confirmInspectionVoidDelete } from '../../composables/useInspectionVoid
 const route = useRoute()
 const router = useRouter()
 const { rectifyBase, tasksBase } = useMobileRouteBase()
-const record = computed(() => getVisibleMobileRectification(route.params.id))
+const props = defineProps({ embedded: Boolean, record: Object })
+const record = computed(() => props.record || getVisibleMobileRectification(route.params.id))
 const inspectionPhotos = computed(() => getInspectionTaskPhotos(getInspectionTaskForRectification(record.value)))
 const missing = computed(() => !record.value)
-onMounted(() => document.querySelector('.page-viewport')?.scrollTo({ top: 0 }))
+onMounted(() => {
+  if (!props.embedded) document.querySelector('.page-viewport')?.scrollTo({ top: 0 })
+})
 
 const statusText = computed(() => record.value?.status || '--')
 
@@ -57,8 +60,8 @@ function goBack() {
 </script>
 
 <template>
-  <div class="mp">
-    <header class="mh">
+  <div :class="{ mp: !embedded }">
+    <header v-if="!embedded" class="mh">
       <button class="mb" aria-label="返回" @click="goBack">‹</button>
       <h1 class="mt">整改详情</h1>
       <span v-if="!missing" class="header-status">{{ statusText }}</span>
@@ -128,7 +131,7 @@ function goBack() {
         </div>
       </div>
 
-      <div v-if="canDelete" class="sc">
+      <div v-if="!embedded && canDelete" class="sc">
         <button type="button" class="delete-btn" @click="handleDelete">删除已作废整改单</button>
       </div>
     </template>

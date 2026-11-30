@@ -4,7 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { mobileWorkflowMessages } from '../../composables/useMobileRectification'
 import { signedInInspectionUser } from '../../utils/inspectionWorkflowIdentity'
-import { deletedInspectionProcess, ensureInspectionOverdueReminders, ensurePersonalInspectionExamples, inspectionOverdueReminders, listLaborPersonalStarted } from '../../mock/personalCenter.js'
+import { deletedInspectionProcess, ensureInspectionOverdueReminders, ensurePersonalInspectionExamples, inspectionOverdueReminders, listLaborPersonalStarted, listPersonalCenterTodos } from '../../mock/personalCenter.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -58,6 +58,14 @@ function handleMessage(item) {
   else if (item.action === 'task-execute') router.push(`/mobile/tasks/${item.recordId}/execute?from=message`)
   else if (item.action === 'execute') router.push(`/mobile/rectify/${item.recordId}/execute?from=message`)
   else if (item.action === 'review') router.push(`/mobile/rectify/${item.recordId}/review?from=message`)
+  else if (item.workflowStage === 'voidApproval') {
+    const todo = listPersonalCenterTodos().find(row => row.rectifyId === item.recordId && row.expectedWorkflowStage === 'voidApproval')
+    if (todo) {
+      router.push({ path: '/personal-center/todo/handle', query: { id: todo.id, from: 'todo', returnTo: '/mobile/messages' } })
+    } else {
+      router.push(`/mobile/rectify/${item.recordId}?from=message`)
+    }
+  }
   else if (item.action === 'approve') router.push(`/mobile/rectify/${item.recordId}/approval?from=message`)
   else router.push(`/mobile/rectify/${item.recordId}?from=message`)
 }

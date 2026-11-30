@@ -149,27 +149,31 @@ function removeInspectionHazard(index) {
   inspectionForm.hazardItems.splice(index, 1)
 }
 
+const usesHandlingLabels = computed(() => ['施工验收', '总监验收', '审批', '项目部长确认'].includes(props.todo.inspectionBizType))
 const inspectionActionMeta = computed(() => {
   const type = props.todo?.inspectionBizType || '巡检'
   const map = {
     巡检: { title: '巡检处理', remarkLabel: '巡检结果', pass: '完成巡检', reject: '退回任务' },
     整改: { title: '整改处理', remarkLabel: '整改说明', pass: '提交整改', reject: '退回' },
     复查: { title: '复查处理', remarkLabel: '复查意见', pass: '复查通过', reject: '复查不通过' },
-    施工验收: { title: '施工单位项目经理验收', remarkLabel: '施工单位验收意见', pass: '验收通过', reject: '验收不通过' },
-    总监验收: { title: '监理单位项目总监验收', remarkLabel: '总监验收意见', pass: '验收通过', reject: '验收不通过' },
-    项目部长确认: { title: '项目部长确认', remarkLabel: '确认意见', pass: '通过', reject: '不通过' },
+    施工验收: { title: '施工单位项目经理验收', remarkLabel: '办理意见', pass: '验收通过', reject: '验收不通过' },
+    总监验收: { title: '监理单位项目总监验收', remarkLabel: '办理意见', pass: '验收通过', reject: '验收不通过' },
+    项目部长确认: { title: '项目部长确认', remarkLabel: '办理意见', pass: '通过', reject: '不通过' },
     作废审批: { title: '作废审批', remarkLabel: '审批意见', pass: '通过', reject: '不通过' },
-    审批: { title: '项目经理审批', remarkLabel: '审批意见', pass: '审批通过', reject: '审批不通过' },
+    审批: { title: '项目经理审批', remarkLabel: '办理意见', pass: '审批通过', reject: '审批不通过' },
   }
   if (['项目部长确认', '作废审批'].includes(type)) return map[type]
   const step = currentWorkflowStep(getMobileRectification(props.todo?.rectifyId))
   if (step && props.todo?.liveInspectionWorkflow) {
-    const action = { rectify: '整改', contractorAcceptance: '施工验收', review: '复核', directorAcceptance: '总监验收', approval: '审批' }[step.key]
-    return { title: step.label, remarkLabel: action + (step.key === 'rectify' ? '说明' : '意见'), pass: '通过', reject: '不通过' }
+    const remarkLabel = step.key === 'review' ? '复核意见' : map[type]?.remarkLabel
+    return { title: step.label, remarkLabel, pass: '通过', reject: '不通过' }
   }
   return map[type] || map.巡检
 })
-const processDateLabel = computed(() => ({ 项目部长确认: '确认日期', 整改: '整改日期', 复查: '复核日期', 施工验收: '施工验收日期', 总监验收: '总监验收日期' })[props.todo.inspectionBizType] || '审批日期')
+const processDateLabel = computed(() => {
+  if (usesHandlingLabels.value) return '办理日期'
+  return ({ 整改: '整改日期', 复查: '复核日期' })[props.todo.inspectionBizType] || '审批日期'
+})
 const remarkRequired = computed(() => !(['施工验收', '总监验收', '作废审批'].includes(props.todo?.inspectionBizType) && inspectionForm.decision === 'pass'))
 
 const personalCheckTree = computed(() => {
@@ -272,7 +276,7 @@ async function onSubmit() {
   if (submitting.value || loadingRectificationPhotos.value) return
   submitting.value = true
   try {
-    await submitInspectionHandle(inspectionForm, inspectionActionMeta.value)
+    await submitInspectionHandle(inspectionForm, inspectionActionMeta.value, usesHandlingLabels.value ? processDateLabel.value : undefined)
   } finally {
     submitting.value = false
   }

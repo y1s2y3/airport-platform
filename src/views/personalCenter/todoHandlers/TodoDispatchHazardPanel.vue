@@ -32,8 +32,9 @@ const dispatchStageLabel = computed(() => ({
   指挥部项目经理确认: '项目经理审批',
   项目部长确认: '项目部长确认',
 })[mergedHazard.value?.currentNode] || '办理')
-const dispatchDecisionLabel = computed(() => dispatchStageLabel.value + '结果')
-const dispatchOpinionLabel = computed(() => dispatchStageLabel.value + '意见')
+const dispatchFieldPrefix = computed(() => mergedHazard.value?.currentNode === '监理工程师复核' ? dispatchStageLabel.value : '办理')
+const dispatchDecisionLabel = computed(() => dispatchFieldPrefix.value + '结果')
+const dispatchOpinionLabel = computed(() => dispatchFieldPrefix.value + '意见')
 
 const route = useRoute()
 const labelPosition = computed(() => route.path.startsWith('/app/') ? 'top' : 'right')

@@ -4,10 +4,10 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getVisibleMobileRectification, submitInspectionWorkflowStep } from '../../composables/useMobileRectification'
-import { useMobileRouteBase } from '../../composables/useMobileRouteBase'
-import MobileRectifyBasicInfo from '../../components/MobileRectifyBasicInfo.vue'
+import { useMobileRouteBase, usePendingVoidDetailRedirect } from '../../composables/useMobileRouteBase'
+import MobileRectifyDetailView from './MobileRectifyDetailView.vue'
 
-import { workflowFlowRecords, currentWorkflowStep, workflowSteps, isAcceptanceStage } from '../../utils/inspectionRectificationWorkflow'
+import { currentWorkflowStep, workflowSteps, isAcceptanceStage } from '../../utils/inspectionRectificationWorkflow'
 
 function today() {
  const date = new Date()
@@ -20,54 +20,38 @@ const { rectifyBase } = useMobileRouteBase()
 const rid = computed(() => route.params.id)
 
 const record = computed(() => getVisibleMobileRectification(rid.value))
+usePendingVoidDetailRedirect(record)
 const missing = computed(() => !record.value)
-const canHandle = computed(() => canExecuteInspectionStep(record.value, expectedStage.value))
+const canHandle = computed(() => Boolean(expectedStage.value) && canExecuteInspectionStep(record.value, expectedStage.value))
 const expectedStage = ref('')
 watch(rid, () => {
   const stage = currentWorkflowStep(record.value)?.key
   expectedStage.value = ['contractorAcceptance', 'review', 'directorAcceptance'].includes(stage) ? stage : ''
 }, { immediate: true })
+const acceptanceStage = computed(() => isAcceptanceStage(expectedStage.value))
 const actionStep = computed(() => workflowSteps(record.value).find(step => step.key === expectedStage.value))
 const actionLabel = computed(() => actionStep.value?.label || '复核')
-const actionInputLabel = computed(() => ({ contractorAcceptance: '施工验收', review: '监理复核', directorAcceptance: '总监验收' })[expectedStage.value] || '复核')
-
-/** 进入总监验收/审批等后续节点时，把上一环“监理复核”的结论单独展示出来 */
-const reviewRecord = computed(() => {
-  const row = record.value
-  if (!row) return null
-  if (!(row.reviewDate || row.reviewComment || row.reviewResult)) return null
-  return {
-    reviewer: row.reviewer || '',
-    date: row.reviewDate || '',
-    result: row.reviewResult || '通过',
-    comment: row.reviewComment || '',
-  }
+const actionInputLabel = computed(() => {
+  if (acceptanceStage.value) return '办理'
+  return expectedStage.value === 'review' ? '监理复核' : '复核'
 })
 
-const flowCollapsed = ref(false)
 const reviewComment = ref('')
-const acceptanceStage = computed(() => isAcceptanceStage(expectedStage.value))
 const reviewDate = ref(today())
 onMounted(() => document.querySelector('.page-viewport')?.scrollTo({ top: 0 }))
-
-const flowRecords = computed(() => workflowFlowRecords(record.value))
-
-function displayPhotos(list) {
-  if (!list?.length) return '--'
-  return list.join('、')
-}
 
 function handleReview(pass) {
   if (missing.value) {
     ElMessage.error('未找到整改单，无法复核')
     return
   }
+  if (!canHandle.value) return
   if ((!pass || !acceptanceStage.value) && !reviewComment.value.trim()) {
-    ElMessage.warning(`请输入${actionLabel.value}意见`)
+    ElMessage.warning(`请输入${acceptanceStage.value ? actionInputLabel.value : actionLabel.value}意见`)
     return
   }
   if (!reviewDate.value) {
-    ElMessage.warning(`请选择${actionLabel.value}日期`)
+    ElMessage.warning(`请选择${acceptanceStage.value ? actionInputLabel.value : actionLabel.value}日期`)
     return
   }
   const ok = submitInspectionWorkflowStep(rid.value, expectedStage.value, pass, {
@@ -99,7 +83,7 @@ function goBack() {
     <div v-if="missing" class="empty-tip">未找到该整改单，请返回列表重试。</div>
 
     <template v-else>
-      <MobileRectifyBasicInfo :record="record" />
+      <MobileRectifyDetailView :record="record" embedded />
 
       <div v-if="record.approvalRejected" class="approval-reject-tip">
         <strong>项目经理审批不通过</strong>
@@ -107,56 +91,15 @@ function goBack() {
         <small>请复核人重新核验并提交审批</small>
       </div>
 
-      <div class="sc">
-        <div class="sct colps" @click="flowCollapsed = !flowCollapsed">
-          <span>流程记录</span>
-          <span class="ca">{{ flowCollapsed ? '展开 ▸' : '收起 ▾' }}</span>
-        </div>
-        <div v-show="!flowCollapsed" class="fl">
-          <div v-for="(f, i) in flowRecords" :key="i" class="fi" :class="{ cur: f.cur }">
-            <div class="fd" :class="{ cur: f.cur }"></div>
-            <div class="fc">
-              <div class="fc-row">
-                <span class="fa">{{ f.a }}</span>
-                <span class="fd2">{{ f.d || '待处理' }}</span>
-              </div>
-              <span class="fd2">处理人：{{ f.by || '--' }}</span>
-              <span v-if="f.dt" class="fdl">{{ f.dt }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 查看态只保留整改、复查信息，隐患与流程信息见「流程记录」 -->
-
-
-      <div class="sc">
-        <div class="sct">整改信息</div>
-        <div class="ic">
-          <div class="ir"><span class="il">整改日期</span><span>{{ record.rectificationDate || record.submitDate || '--' }}</span></div>
-          <div class="ir"><span class="il">整改照片</span><span>{{ displayPhotos(record.rectificationPhotos) }}</span></div>
-          <div class="ir"><span class="il">整改说明</span><span>{{ record.rectificationNote || '--' }}</span></div>
-        </div>
-      </div>
-
-      <div v-if="reviewRecord" class="sc">
-        <div class="sct">监理复核记录</div>
-        <div class="ic">
-          <div class="ir"><span class="il">复核人</span><span>{{ reviewRecord.reviewer || '--' }}</span></div>
-          <div class="ir"><span class="il">复核日期</span><span>{{ reviewRecord.date || '--' }}</span></div>
-          <div class="ir"><span class="il">复核结果</span><span :class="reviewRecord.result === '通过' ? 'pass' : 'fail'">{{ reviewRecord.result || '--' }}</span></div>
-          <div class="ir"><span class="il">复核意见</span><span>{{ reviewRecord.comment || '--' }}</span></div>
-        </div>
-      </div>
-
-      <div class="sc review">
+      <div v-if="canHandle" class="sc review">
         <div class="sct">{{ actionLabel }}意见</div>
         <div class="fr"><span class="fl-label">{{ actionInputLabel }}日期 <i class="req">*</i></span><input type="date" v-model="reviewDate" class="fi-input" /></div>
         <div class="fr">
           <span class="fl-label">{{ actionInputLabel }}意见 <i v-if="!acceptanceStage" class="req">*</i></span>
-          <textarea v-model="reviewComment" class="fta" :placeholder="acceptanceStage ? `${actionLabel}意见（通过选填，不通过必填）` : `请输入${actionLabel}意见`" rows="3"></textarea>
+          <textarea v-model="reviewComment" class="fta" :placeholder="acceptanceStage ? `${actionInputLabel}意见（通过选填，不通过必填）` : `请输入${actionLabel}意见`" rows="3"></textarea>
         </div>
-        <div class="ra">
+        <div class="ra" :role="acceptanceStage ? 'group' : undefined" :aria-label="acceptanceStage ? '办理结果' : undefined">
+          <span v-if="acceptanceStage" class="fl-label">办理结果 <i class="req">*</i></span>
           <button class="ab reject" :disabled="!canHandle" @click="handleReview(false)">❌ 不通过</button>
           <button class="ab pass" :disabled="!canHandle" @click="handleReview(true)">✅ 通过</button>
         </div>
@@ -177,16 +120,6 @@ function goBack() {
 
 .sc { background:#fff; border-radius:10px; padding:14px 16px; margin:12px 16px; box-shadow:0 1px 3px rgba(0,0,0,0.04); }
 .sct { font-size:13px; font-weight:600; color:#1f2329; margin-bottom:10px; padding-left:8px; border-left:3px solid #8f0045; }
-.sct.colps { cursor:pointer; display:flex; align-items:center; justify-content:space-between; }
-.ca { font-size:12px; color:#999; font-weight:400; }
-
-.ic { background:#fafafa; border-radius:8px; padding:12px; margin-bottom:8px; }
-.ir { display:flex; gap:6px; font-size:13px; line-height:1.6; margin-bottom:4px; }
-.il { color:#999; flex-shrink:0; width:68px; }
-.pass { color:#34a853; font-weight:600; }
-.fail { color:#e53935; font-weight:600; }
-.ir > span:last-child { flex:1; min-width:0; word-break:break-word; }
-.dv { height:1px; background:#eee; margin:8px 0; }
 
 .fr { display:flex; gap:8px; margin-bottom:10px; align-items:flex-start; }
 .fl-label { font-size:13px; color:#666; flex-shrink:0; width:72px; padding-top:4px; }
@@ -197,19 +130,4 @@ function goBack() {
 .ab { flex:1; padding:14px; border-radius:10px; font-size:15px; font-weight:600; cursor:pointer; text-align:center; border:1.5px solid; }
 .ab.pass { background:#e8f5e9; color:#34a853; border-color:#34a853; }
 .ab.reject { background:#ffebee; color:#e53935; border-color:#e53935; }
-
-.fl { padding-left:6px; }
-.fi { display:flex; gap:10px; padding-bottom:14px; position:relative; }
-.fi::before { content:''; position:absolute; left:7px; top:15px; bottom:0; width:1px; background:#e0e0e0; }
-.fi:last-child::before { display:none; }
-.fi:last-child { padding-bottom:0; }
-.fd { width:14px; height:14px; border-radius:50%; background:#34a853; flex-shrink:0; margin-top:2px; }
-.fd.cur { background:#8f0045; box-shadow:0 0 0 3px #fceef4; }
-.fc { display:flex; flex-direction:column; gap:4px; flex:1; }
-.fc-row { display:flex; justify-content:space-between; align-items:baseline; width:100%; }
-.fa { font-size:13px; color:#1f2329; font-weight:500; }
-.fd2 { font-size:12px; color:#999; flex-shrink:0; }
-.fdl { font-size:11px; color:#606266; background:#f5f7fa; padding:2px 8px; border-radius:4px; display:inline-block; }
-.fi.cur .fa { color:#8f0045; }
-.fi.cur .fd2 { color:#f5a623; }
 </style>
