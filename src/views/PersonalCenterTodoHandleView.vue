@@ -14,7 +14,6 @@ import {
 import {
   buildPenaltyApprovalFlow,
   buildDispatchHazardApprovalFlow,
-  deletedInspectionProcess,
 } from '../mock/personalCenter.js'
 import { findSubcontractorApplication } from '../mock/subcontractorManagement.js'
 import {
@@ -42,7 +41,6 @@ const {
   emptyText,
   embedType,
 } = useTodoHandleContext()
-const deletedInspection = computed(() => deletedInspectionProcess(todo.value))
 
 // 办理 / 转交 两个操作页签（COC 任务单在处理页内已自带转交，不重复展示）
 const handleTab = ref('handle')
@@ -149,8 +147,9 @@ const todoSourceLabel = computed(() => {
 
 function goBack() {
   const tab = fromTab.value
-  if (route.query.returnTo === '/mobile/messages' && ['started', 'todo'].includes(tab)) {
-    router.push({ path: '/mobile/messages', query: tab === 'started' ? { tab: 'initiated' } : {} })
+  if (route.query.returnTo === '/mobile/messages' && ['started', 'done', 'todo'].includes(tab)) {
+    const messageTab = tab === 'started' ? 'initiated' : tab
+    router.push({ path: '/mobile/messages', query: messageTab === 'todo' ? {} : { tab: messageTab } })
     return
   }
   const returnLocation = personalCenterReturnLocation(route.query, tab)
@@ -198,17 +197,6 @@ watch(todo, (value, previous) => {
     <el-empty v-if="!todo && !handlerMeta" :description="emptyText" :image-size="80">
       <el-button type="primary" @click="goBack">返回</el-button>
     </el-empty>
-
-    <template v-else-if="deletedInspection">
-      <el-descriptions :title="todo.voidProcess ? '已删除整改单的作废记录' : '已删除整改单的发起记录'" :column="1" border>
-        <el-descriptions-item label="整改单编号">{{ deletedInspection.rectifyNo }}</el-descriptions-item>
-        <el-descriptions-item label="状态">已作废</el-descriptions-item>
-      </el-descriptions>
-      <TodoApprovalFlowSection
-        :approval-flow="todo.voidProcess ? approvalFlow : approvalFlow.map(({ title, time, user, status }) => ({ title, time, user, status }))"
-        :is-inspection="true"
-      />
-    </template>
 
     <template v-else-if="handlerMeta?.kind === 'embed' && todo">
       <component

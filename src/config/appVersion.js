@@ -17,6 +17,13 @@ export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
  */
 export const VERSION_CHANGELOG = [
   {
+    version: 'v3.1.1.16',
+    date: '2026-11-30',
+    highlights: [
+      '整改单删除后，业务台账隐藏整改单，个人中心仍展示完整单据、照片和对应流程记录。',
+    ],
+  },
+  {
     version: 'v3.1.1.15',
     date: '2026-11-30',
     highlights: [

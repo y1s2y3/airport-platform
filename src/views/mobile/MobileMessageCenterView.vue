@@ -4,12 +4,12 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { mobileWorkflowMessages } from '../../composables/useMobileRectification'
 import { signedInInspectionUser } from '../../utils/inspectionWorkflowIdentity'
-import { deletedInspectionProcess, ensureInspectionOverdueReminders, ensurePersonalInspectionExamples, inspectionOverdueReminders, listLaborPersonalStarted, listPersonalCenterTodos } from '../../mock/personalCenter.js'
+import { ensureInspectionOverdueReminders, ensurePersonalInspectionExamples, inspectionOverdueReminders, listLaborPersonalStarted, listPersonalCenterDone, listPersonalCenterTodos } from '../../mock/personalCenter.js'
 
 const route = useRoute()
 const router = useRouter()
 const activeCenter = ref('流程中心')
-const activeTab = ref(route.query.tab === 'initiated' ? 'initiated' : 'todo')
+const activeTab = ref(['initiated', 'done'].includes(route.query.tab) ? route.query.tab : 'todo')
 const keyword = ref('')
 const showFilter = ref(false)
 const nodeFilter = ref('')
@@ -19,17 +19,25 @@ onMounted(() => {
   document.querySelector('.page-viewport')?.scrollTo({ top:0 })
 })
 
+function historyMessage(row, from) {
+  return {
+    id: row.id, action: 'history-detail', from, flowName: row.processName, rectifyNo: row.detail?.rectifyNo,
+    currentNode: row.detail?.currentNode, owner: row.assignee || '—',
+    applicant: row.applicant, applyDate: row.applyTime, status: row.status || '已办结',
+  }
+}
+
 const scopedWorkflowMessages = computed(() => {
   const messages = mobileWorkflowMessages.value
   return {
     ...messages,
     initiated: listLaborPersonalStarted()
-      .filter(row => row.liveInspectionWorkflow && row.rectifyId && !deletedInspectionProcess(row))
-      .map(row => ({
-        id: row.id, action: 'started-detail', flowName: row.processName, rectifyNo: row.detail?.rectifyNo,
-        currentNode: row.detail?.currentNode, owner: row.assignee || '—',
-        applicant: row.applicant, applyDate: row.applyTime, status: row.status,
-      })),
+      .filter(row => row.liveInspectionWorkflow && row.rectifyId)
+      .map(row => historyMessage(row, 'started')),
+    done: [
+      ...listPersonalCenterDone().filter(row => row.voidProcess && row.rectifyId).map(row => historyMessage(row, 'done')),
+      ...messages.done,
+    ],
   }
 })
 
@@ -54,7 +62,7 @@ const nodeOptions = computed(() => [...new Set((scopedWorkflowMessages.value[act
 const reminderMessages = computed(() => [...inspectionOverdueReminders])
 
 function handleMessage(item) {
-  if (item.action === 'started-detail') router.push({ path: '/personal-center/todo/handle', query: { id: item.id, from: 'started', returnTo: '/mobile/messages' } })
+  if (item.action === 'history-detail') router.push({ path: '/personal-center/todo/handle', query: { id: item.id, from: item.from, returnTo: '/mobile/messages' } })
   else if (item.action === 'task-execute') router.push(`/mobile/tasks/${item.recordId}/execute?from=message`)
   else if (item.action === 'execute') router.push(`/mobile/rectify/${item.recordId}/execute?from=message`)
   else if (item.action === 'review') router.push(`/mobile/rectify/${item.recordId}/review?from=message`)
@@ -126,7 +134,7 @@ function goBack() { router.push('/mobile/tasks') }
           <div v-if="item.inspectionCategory" class="message-field"><span>巡检分类：</span><b>{{ item.inspectionCategory }}<template v-if="item.hazardLevel"> / {{ item.hazardLevel }}</template></b></div>
           <div v-if="item.rectifyNo" class="message-field"><span>整改单号：</span><b>{{ item.rectifyNo }}</b></div>
           <div v-if="item.hazard" class="message-field"><span>隐患说明：</span><b>{{ item.hazard }}</b></div>
-          <div class="message-field"><span>当前节点：</span><b>{{ item.action === 'started-detail' ? item.currentNode : normalizeFlowNodeName(item.currentNode) }}</b></div>
+          <div class="message-field"><span>当前节点：</span><b>{{ item.action === 'history-detail' ? item.currentNode : normalizeFlowNodeName(item.currentNode) }}</b></div>
           <div class="message-field"><span>负责人：</span><b>{{ item.owner }}</b></div>
           <div class="message-field"><span>申请人：</span><b>{{ item.applicant }}</b></div>
           <div class="message-field"><span>申请日期：</span><b>{{ item.applyDate }}</b></div>

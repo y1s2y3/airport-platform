@@ -702,9 +702,10 @@ export function getTaskHazardRectification(hazard) {
   return mobileRectificationRecords.find(item => item.rectifyNo === hazard.rectifyNo) || null
 }
 
-export function getTaskHazardPhotos(hazard, order = getTaskHazardRectification(hazard)) {
-  const stored = !order?.deletion && order?.id ? getRectificationPhotoFiles(order.id)?.hazards : null
-  return [hazard.photos, hazard.hazardPhotos, stored, order?.deletion ? null : order?.hazardPhotos]
+export function getTaskHazardPhotos(hazard, order = getTaskHazardRectification(hazard), { includeDeletedOrderPhotos = false } = {}) {
+  const visibleOrder = !order?.deletion || includeDeletedOrderPhotos ? order : null
+  const stored = visibleOrder?.id ? getRectificationPhotoFiles(visibleOrder.id)?.hazards : null
+  return [hazard.photos, hazard.hazardPhotos, stored, visibleOrder?.hazardPhotos]
     .find(photos => Array.isArray(photos) && photos.length) || []
 }
 

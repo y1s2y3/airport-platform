@@ -4245,7 +4245,7 @@ export function listLaborPersonalDone() {
   return personalTodoStore.done.filter(row => inspectionHistoryVisible(row, 'done'))
 }
 
-export function deletedInspectionProcess(row) {
+function deletedInspectionProcess(row) {
   if (!['inspection', 'inspection_rectification_cc'].includes(row?.type) || !row.rectifyId) return null
   const record = getMobileRectification(row.rectifyId)
   return record?.deletion ? record : null

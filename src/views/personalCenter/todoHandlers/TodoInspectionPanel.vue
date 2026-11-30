@@ -48,7 +48,9 @@ const linkedHazard = computed(() => {
   return hazards.find(hazard => id && hazard.rectifyId === id)
     || hazards.find(hazard => rectifyNo && hazard.rectifyNo === rectifyNo)
 })
-const rectificationHazardPhotos = computed(() => getTaskHazardPhotos(linkedHazard.value || {}, rectificationDetail.value))
+const rectificationHazardPhotos = computed(() => getTaskHazardPhotos(linkedHazard.value || {}, rectificationDetail.value, {
+  includeDeletedOrderPhotos: props.isReadonly,
+}))
 const latestRectification = computed(() => showRectificationDetail.value ? getLatestInspectionRectification(rectificationDetail.value) : null)
 const latestReview = computed(() => {
   if (!showRectificationDetail.value) return null
