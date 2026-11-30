@@ -18,10 +18,10 @@ const fields = computed(() => {
     ['类别', row.categoryLabel],
     ['整改状态', row.status],
     ['检查／登记时间', row.registeredAt],
-    ['整改人', row.rectifier],
+    [row.source === 'inspection' ? '施工单位整改人' : '整改人', row.rectifier],
     ['完成期限', row.deadline],
   ]
-  if (row.source === 'inspection') list.push(['巡检任务编号', data.taskNo], ['复查人', data.reviewer])
+  if (row.source === 'inspection') list.push(['巡检任务编号', data.taskNo], ['监理单位复核人', data.reviewer])
   if (row.source === 'supervision') list.push(['会议编号', data.meetingId], ['隐患等级', data.hazardLevel], ['备注', data.remark])
   if (row.source === 'dispatch') list.push(['隐患等级', data.hazardLevel], ['摄像头', data.cameraName], ['摄像头位置', data.cameraLocation], ['截图来源', data.sourceType])
   if (row.source === 'externalQuality') list.push(['标段', data.sectionName], ['问题类型', data.issueType], ['问题来源', data.source], ['发现人', data.finder], ['发起人', data.initiator], ['审核人', data.reviewer])

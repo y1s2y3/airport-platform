@@ -102,7 +102,7 @@ function goBack() {
       <div v-if="reviewRecords.length" class="sc">
         <div class="sct">监理复核记录</div>
         <div v-for="(r, i) in reviewRecords" :key="i" class="ic">
-          <div class="ir"><span class="il">复核人</span><span>{{ r.reviewer }}</span></div>
+          <div class="ir"><span class="il">监理单位复核人</span><span>{{ r.reviewer }}</span></div>
           <div class="ir"><span class="il">复核日期</span><span>{{ r.date }}</span></div>
           <div class="ir"><span class="il">复核结果</span><span :class="r.result === '通过' ? 'pass' : 'fail'">{{ r.result }}</span></div>
           <div class="ir"><span class="il">复核意见</span><span>{{ r.comment }}</span></div>
@@ -151,7 +151,7 @@ function goBack() {
 .ca { font-size:12px; color:#999; font-weight:400; }
 .ic { background:#fafafa; border-radius:8px; padding:12px; }
 .ir { display:flex; gap:6px; font-size:13px; line-height:1.6; margin-bottom:4px; }
-.il { color:#999; flex-shrink:0; width:68px; }
+.il { color:#999; flex-shrink:0; width:96px; }
 .ir > span:last-child { flex:1; min-width:0; overflow-wrap:anywhere; }
 .pass { color:#34a853; font-weight:600; }
 .fail { color:#e53935; font-weight:600; }

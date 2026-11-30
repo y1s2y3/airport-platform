@@ -216,8 +216,8 @@ function submitCheck() {
       if (!item.rectifyRequirement.trim()) { ElMessage.warning(`第 ${i+1} 条隐患请填写整改要求`); return }
       if (!item.desc.trim()) { ElMessage.warning(`第 ${i+1} 条隐患请填写说明`); return }
       if (!item.photos?.length) { ElMessage.warning(`第 ${i+1} 条隐患请至少上传一张照片`); return }
-      if (!item.rectifyPerson) { ElMessage.warning(`第 ${i+1} 条隐患请选择整改人`); return }
-      if (!item.reviewPerson) { ElMessage.warning(`第 ${i+1} 条隐患请选择复查人`); return }
+      if (!item.rectifyPerson) { ElMessage.warning(`第 ${i+1} 条隐患请选择施工单位整改人`); return }
+      if (!item.reviewPerson) { ElMessage.warning(`第 ${i+1} 条隐患请选择监理单位复核人`); return }
       if (!item.rectifyDeadline) { ElMessage.warning(`第 ${i+1} 条隐患请选择整改截止日期`); return }
     }
   }
@@ -447,11 +447,11 @@ function goBack() { router.push(tasksBase.value) }
               发现隐患后将自动生成整改单，请完善整改信息
             </div>
             <div class="rectify-fields">
-              <div class="rf-row"><span class="rf-label">整改人 <i class="req">*</i></span>
-                <InspectionPersonMultiSelect v-model="item.rectifyPerson" :options="personOptions" placeholder="请选择整改人（可多选）" />
+              <div class="rf-row"><span class="rf-label">施工单位整改人 <i class="req">*</i></span>
+                <InspectionPersonMultiSelect v-model="item.rectifyPerson" :options="personOptions" aria-label="施工单位整改人" placeholder="请选择施工单位整改人（可多选）" />
               </div>
-              <div class="rf-row"><span class="rf-label">复查人 <i class="req">*</i></span>
-                <InspectionPersonMultiSelect v-model="item.reviewPerson" :options="personOptions" placeholder="请选择复核人（可多选）" />
+              <div class="rf-row"><span class="rf-label">监理单位复核人 <i class="req">*</i></span>
+                <InspectionPersonMultiSelect v-model="item.reviewPerson" :options="personOptions" aria-label="监理单位复核人" placeholder="请选择监理单位复核人（可多选）" />
               </div>
               <div v-for="field in INSPECTION_COPY_FIELDS" :key="field.key" class="rf-row">
                 <span class="rf-label">{{ field.label }}</span>
@@ -579,7 +579,7 @@ function goBack() { router.push(tasksBase.value) }
 .rectify-required-tip { margin:8px 0; padding:7px 9px; border-radius:6px; background:#fff3e0; color:#b26a00; font-size:12px; }
 .rectify-fields { display:flex; flex-direction:column; gap:8px; padding-top:6px; border-top:1px solid #f0f0f0; }
 .rf-row { display:flex; align-items:center; gap:10px; }
-.rf-label { font-size:13px; color:#666; width:72px; flex-shrink:0; }
+.rf-label { font-size:13px; color:#666; width:100px; flex-shrink:0; }
 .rf-select { flex:1; padding:8px 10px; border:1px solid #ddd; border-radius:8px; font-size:13px; background:#fff; font-family:inherit; }
 
 .add-hazard-btn { width:100%; padding:10px; border:1.5px dashed #ddd; border-radius:8px; background:#fafafa; font-size:13px; color:#999; cursor:pointer; margin-bottom:10px; }

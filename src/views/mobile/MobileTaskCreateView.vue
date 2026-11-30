@@ -171,11 +171,11 @@ function submitInspection() {
       if (!item.desc.trim()) { ElMessage.warning(`第 ${i+1} 条隐患请填写说明`); return }
       if (!item.photos?.length) { ElMessage.warning(`第 ${i+1} 条隐患请至少上传一张隐患照片`); return }
       if (!item.rectifyPerson) {
-        ElMessage.warning(`第 ${i+1} 条隐患请选择整改人`)
+        ElMessage.warning(`第 ${i+1} 条隐患请选择施工单位整改人`)
         return
       }
       if (!item.reviewPerson) {
-        ElMessage.warning(`第 ${i+1} 条隐患请选择复查人`)
+        ElMessage.warning(`第 ${i+1} 条隐患请选择监理单位复核人`)
         return
       }
       if (!item.rectifyDeadline) {
@@ -385,12 +385,12 @@ function goBack() { router.push(tasksBase.value) }
                 发现隐患后将自动生成整改单，请完善整改信息
               </div>
               <div class="form-row">
-                <span class="form-label">整改人<span class="required-mark">*</span></span>
-                <InspectionPersonMultiSelect v-model="item.rectifyPerson" :options="personOptions" placeholder="请选择整改人（可多选）" />
+                <span class="form-label">施工单位整改人<span class="required-mark">*</span></span>
+                <InspectionPersonMultiSelect v-model="item.rectifyPerson" :options="personOptions" aria-label="施工单位整改人" placeholder="请选择施工单位整改人（可多选）" />
               </div>
               <div class="form-row">
-                <span class="form-label">复查人<span class="required-mark">*</span></span>
-                <InspectionPersonMultiSelect v-model="item.reviewPerson" :options="personOptions" placeholder="请选择复核人（可多选）" />
+                <span class="form-label">监理单位复核人<span class="required-mark">*</span></span>
+                <InspectionPersonMultiSelect v-model="item.reviewPerson" :options="personOptions" aria-label="监理单位复核人" placeholder="请选择监理单位复核人（可多选）" />
               </div>
               <div v-for="field in INSPECTION_COPY_FIELDS" :key="field.key" class="form-row">
                 <span class="form-label">{{ field.label }}</span>
@@ -457,7 +457,7 @@ function goBack() { router.push(tasksBase.value) }
 .hi-remove { margin-left:auto; width:20px; height:20px; border-radius:50%; border:none; background:#ffebee; color:#e53935; font-size:12px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
 .add-hazard-btn { width:100%; padding:10px; border:1.5px dashed #ddd; border-radius:8px; background:#fafafa; font-size:13px; color:#999; cursor:pointer; }
 .rectify-section { margin-top:10px; padding-top:10px; border-top:1px solid #eee; }
-.rectify-section .form-label { width:72px !important; }
+.rectify-section .form-label { width:100px; }
 .rectify-required-tip { margin-bottom:10px; padding:7px 9px; border-radius:6px; background:#fff3e0; color:#b26a00; font-size:12px; }
 .rectify-summary { margin-top:8px; padding:8px 10px; border-radius:6px; background:#fceef4; color:#8f0045; font-size:12px; text-align:center; }
 

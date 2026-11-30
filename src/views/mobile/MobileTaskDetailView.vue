@@ -348,8 +348,8 @@ function goBack() {
             <span v-else class="rectify-no">{{ rectifyInfo(hi).no }}</span>
           </div>
           <div v-if="rectifyInfo(hi).status" class="sc-row"><span class="sc-lbl">整改单状态</span><span>{{ rectifyInfo(hi).status }} <InspectionVoidStamp v-if="rectifyInfo(hi).voidPending" /></span></div>
-          <div class="sc-row"><span class="sc-lbl">整改人</span><span>{{ rectifyInfo(hi).person }}</span></div>
-          <div class="sc-row"><span class="sc-lbl">复查人</span><span>{{ rectifyInfo(hi).review }}</span></div>
+          <div class="sc-row"><span class="sc-lbl">施工单位整改人</span><span>{{ rectifyInfo(hi).person }}</span></div>
+          <div class="sc-row"><span class="sc-lbl">监理单位复核人</span><span>{{ rectifyInfo(hi).review }}</span></div>
           <div v-for="field in hazardCopyFields(hi)" :key="field.key" class="sc-row">
             <span class="sc-lbl">{{ field.label }}</span><span>{{ field.value }}</span>
           </div>
@@ -384,6 +384,7 @@ function goBack() {
 .sc-row { display:flex; gap:6px; font-size:13px; line-height:1.6; margin-bottom:3px; }
 .sc-row:last-child { margin-bottom:0; }
 .sc-lbl { color:#999; flex-shrink:0; width:72px; }
+.rectify-card .sc-lbl { width:96px; }
 .sync-completed { color:#34a853; font-weight:500; }
 
 /* 检查项：安全 / 质量页签内展示具体检查分类。 */

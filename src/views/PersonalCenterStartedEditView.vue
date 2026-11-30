@@ -134,8 +134,8 @@ function handleSubmit() {
               style="margin-right:4px"
             >{{ category }}</el-tag>
           </el-descriptions-item>
-          <el-descriptions-item label="整改人">{{ record.detail?.rectifier || '--' }}</el-descriptions-item>
-          <el-descriptions-item label="复查人">{{ record.detail?.reviewer || '--' }}</el-descriptions-item>
+          <el-descriptions-item label="施工单位整改人">{{ record.detail?.rectifier || '--' }}</el-descriptions-item>
+          <el-descriptions-item label="监理单位复核人">{{ record.detail?.reviewer || '--' }}</el-descriptions-item>
           <el-descriptions-item label="截止日期">{{ record.detail?.deadline || '--' }}</el-descriptions-item>
           <el-descriptions-item label="状态">{{ record.detail?.status || record.status || '--' }}</el-descriptions-item>
         </el-descriptions>

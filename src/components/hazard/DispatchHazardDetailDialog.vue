@@ -32,12 +32,12 @@ const flowRecords = computed(() => dispatchHazardFlowRecords(props.record))
         <el-descriptions-item label="隐患类别">{{ record.hazardCategory || '--' }}</el-descriptions-item>
         <el-descriptions-item label="隐患等级">{{ record.hazardLevel || '--' }}</el-descriptions-item>
         <el-descriptions-item label="整改要求" :span="2">{{ record.rectifyRequirement || '--' }}</el-descriptions-item>
-        <el-descriptions-item label="复查人">{{ record.reviewer || '--' }}</el-descriptions-item>
+        <el-descriptions-item label="监理单位复核人">{{ record.reviewer || '--' }}</el-descriptions-item>
         <el-descriptions-item label="下发整改单抄送">{{ record.issueCcPersons || '--' }}</el-descriptions-item>
         <el-descriptions-item label="完成抄送">{{ record.completionCcPersons || '--' }}</el-descriptions-item>
         <el-descriptions-item label="整改状态">{{ record.rectifyStatus || '待整改' }}</el-descriptions-item>
         <el-descriptions-item label="当前流程节点">{{ record.currentNode || '--' }}</el-descriptions-item>
-        <el-descriptions-item label="整改人">{{ record.rectifier || '--' }}</el-descriptions-item>
+        <el-descriptions-item label="施工单位整改人">{{ record.rectifier || '--' }}</el-descriptions-item>
         <el-descriptions-item label="登记人">{{ record.registrant || '--' }}</el-descriptions-item>
         <el-descriptions-item label="整改期限">{{ record.hazardDeadline || '--' }}</el-descriptions-item>
         <el-descriptions-item label="摄像头">{{ record.cameraName || '--' }}</el-descriptions-item>

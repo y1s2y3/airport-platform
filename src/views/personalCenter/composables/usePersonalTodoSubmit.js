@@ -382,8 +382,8 @@ export function usePersonalTodoSubmit({ todo, todoId, goBack }) {
             return ElMessage.warning(`隐患 ${index + 1} 请至少上传一张隐患照片`)
           }
           // 有隐患即直接生成整改单，整改信息必填
-          if (!hazard.rectifier) return ElMessage.warning(`隐患 ${index + 1} 请选择整改人`)
-          if (!hazard.reviewer) return ElMessage.warning(`隐患 ${index + 1} 请选择复查人`)
+          if (!hazard.rectifier) return ElMessage.warning(`隐患 ${index + 1} 请选择施工单位整改人`)
+          if (!hazard.reviewer) return ElMessage.warning(`隐患 ${index + 1} 请选择监理单位复核人`)
           if (!hazard.rectifyDeadline) {
             return ElMessage.warning(`隐患 ${index + 1} 请选择整改截止日期`)
           }

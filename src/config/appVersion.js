@@ -17,6 +17,14 @@ export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
  */
 export const VERSION_CHANGELOG = [
   {
+    version: 'v3.1.1.17',
+    date: '2026-11-30',
+    highlights: [
+      'Web、建管 APP 和 COC 大屏的巡检及调度隐患新增与详情统一显示「施工单位整改人」「监理单位复核人」。',
+      '选人提示和必填校验同步使用新的字段名称。',
+    ],
+  },
+  {
     version: 'v3.1.1.16',
     date: '2026-11-30',
     highlights: [

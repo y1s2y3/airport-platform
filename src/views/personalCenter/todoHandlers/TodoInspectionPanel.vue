@@ -345,8 +345,8 @@ async function onSubmit() {
         </el-descriptions-item>
         <el-descriptions-item label="登记人">{{ rectificationDetail.inspector || '—' }}</el-descriptions-item>
         <el-descriptions-item label="整改单下发日期">{{ inspectionDateKey(rectificationIssuedAt(rectificationDetail)) || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="整改人">{{ rectificationDetail.rectifier || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="复查人">{{ rectificationDetail.reviewer || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="施工单位整改人">{{ rectificationDetail.rectifier || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="监理单位复核人">{{ rectificationDetail.reviewer || '—' }}</el-descriptions-item>
         <el-descriptions-item v-for="field in rectificationCopyFields" :key="field.key" :label="field.label">
           {{ field.value }}
         </el-descriptions-item>
@@ -384,7 +384,7 @@ async function onSubmit() {
     <div v-if="latestReview" class="inspection-detail-block">
       <div class="inspection-section-title">复查信息</div>
       <div class="inspection-kv"><span>复查日期</span><b>{{ latestReview.date || '—' }}</b></div>
-      <div class="inspection-kv"><span>复查人</span><b>{{ latestReview.reviewer || '—' }}</b></div>
+      <div class="inspection-kv"><span>监理单位复核人</span><b>{{ latestReview.reviewer || '—' }}</b></div>
       <div class="inspection-kv"><span>复查结果</span><b>{{ latestReview.result || '—' }}</b></div>
       <div class="inspection-kv"><span>复查意见</span><b style="white-space:pre-wrap">{{ latestReview.comment || '—' }}</b></div>
     </div>
@@ -452,7 +452,7 @@ async function onSubmit() {
           整改单状态：{{ getTaskHazardRectification(hazard).status }}{{ getTaskHazardRectification(hazard).deletion ? '（已删除）' : '' }}
         </span>
         <span v-if="hazard.issueRectify || hazard.hasRectify">
-          整改人：{{ hazard.rectifier || hazard.rectifyPerson || '—' }}　复查人：{{
+          施工单位整改人：{{ hazard.rectifier || hazard.rectifyPerson || '—' }}　监理单位复核人：{{
             hazard.reviewer || hazard.reviewPerson || '—'
           }}　截止：{{ hazard.rectifyDeadline || '—' }}
         </span>
@@ -625,12 +625,12 @@ async function onSubmit() {
                 <div class="hazard-rectify">
                   <div class="rectify-tip">发现隐患后系统将自动生成整改单，请完善整改信息</div>
                   <div class="hazard-row">
-                    <span class="hazard-label">整改人<i>*</i></span>
-                    <InspectionPersonMultiSelect v-model="hazard.rectifier" :options="inspectionPersonOptions" :aria-label="`隐患${index + 1}整改人`" />
+                    <span class="hazard-label">施工单位整改人<i>*</i></span>
+                    <InspectionPersonMultiSelect v-model="hazard.rectifier" :options="inspectionPersonOptions" :aria-label="`隐患${index + 1}施工单位整改人`" />
                   </div>
                   <div class="hazard-row">
-                    <span class="hazard-label">复查人<i>*</i></span>
-                    <InspectionPersonMultiSelect v-model="hazard.reviewer" :options="inspectionPersonOptions" :aria-label="`隐患${index + 1}复核人`" />
+                    <span class="hazard-label">监理单位复核人<i>*</i></span>
+                    <InspectionPersonMultiSelect v-model="hazard.reviewer" :options="inspectionPersonOptions" :aria-label="`隐患${index + 1}监理单位复核人`" />
                   </div>
                   <div v-for="field in INSPECTION_COPY_FIELDS" :key="field.key" class="hazard-row">
                     <span class="hazard-label">{{ field.label }}</span>
@@ -915,7 +915,7 @@ async function onSubmit() {
   line-height: 1.5;
 }
 .hazard-label {
-  flex: 0 0 96px;
+  flex: 0 0 100px;
   padding-top: 7px;
   color: #606266;
   font-size: 13px;

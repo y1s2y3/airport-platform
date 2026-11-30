@@ -199,7 +199,8 @@ onMounted(load)
           <template v-else-if="isHazardRow(current)">
             <el-descriptions-item label="隐患描述">{{ current.description || '--' }}</el-descriptions-item>
             <el-descriptions-item label="隐患等级">{{ current.hazardLevel || '--' }}</el-descriptions-item>
-            <el-descriptions-item label="整改人">{{ current.rectifier || '--' }}</el-descriptions-item>
+            <el-descriptions-item label="施工单位整改人">{{ current.rectifier || '--' }}</el-descriptions-item>
+            <el-descriptions-item label="监理单位复核人">{{ current.reviewer || '--' }}</el-descriptions-item>
             <el-descriptions-item label="整改期限">{{ current.hazardDeadline || '--' }}</el-descriptions-item>
           </template>
           <el-descriptions-item label="来源">{{ sourceLabel(current.sourceType) }}</el-descriptions-item>

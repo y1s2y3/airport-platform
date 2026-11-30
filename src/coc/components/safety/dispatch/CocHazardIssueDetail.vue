@@ -10,10 +10,10 @@ const raw=computed(()=>props.row.raw)
 const inspection=computed(()=>props.row.source==='inspection'?getInspectionHazardDetail(props.row.sourceId):null)
 const fields=computed(()=>{
  const r=props.row,d=raw.value
- const common=[['单据编号',r.originalNo],['项目',r.projectName],['来源',r.sourceLabel],['类别',r.categoryLabel],['整改状态',r.status],['检查／登记时间',r.registeredAt],['整改人',r.rectifier],['完成期限',r.deadline]]
- if(r.source==='inspection')common.push(['巡检任务编号',d.taskNo],['复查人',d.reviewer],['项目经理',d.manager])
+ const common=[['单据编号',r.originalNo],['项目',r.projectName],['来源',r.sourceLabel],['类别',r.categoryLabel],['整改状态',r.status],['检查／登记时间',r.registeredAt],[['inspection','dispatch'].includes(r.source) ? '施工单位整改人' : '整改人',r.rectifier],['完成期限',r.deadline]]
+ if(r.source==='inspection')common.push(['巡检任务编号',d.taskNo],['监理单位复核人',d.reviewer],['项目经理',d.manager])
  if(r.source==='supervision')common.push(['会议编号',d.meetingId],['隐患等级',d.hazardLevel],['备注',d.remark])
- if(r.source==='dispatch')common.push(['复查人',d.reviewer],['隐患等级',d.hazardLevel],['摄像头',d.cameraName],['摄像头位置',d.cameraLocation],['截图来源',d.sourceType])
+ if(r.source==='dispatch')common.push(['监理单位复核人',d.reviewer],['隐患等级',d.hazardLevel],['摄像头',d.cameraName],['摄像头位置',d.cameraLocation],['截图来源',d.sourceType])
  if(r.source==='externalQuality')common.push(['标段',d.sectionName],['问题类型',d.issueType],['问题来源',d.source],['发现人',d.finder],['发起人',d.initiator],['审核人',d.reviewer])
  return common
 })

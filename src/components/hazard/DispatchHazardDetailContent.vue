@@ -41,8 +41,8 @@ const rectifyPhotos = computed(() => (record.value?.rectifyPhotos || []).map((ph
           <div class="item"><label>截图方式</label><span>{{ sourceTypeText }}</span></div>
           <div class="item"><label>摄像头</label><span>{{ record.cameraName || '--' }}</span></div>
           <div class="item"><label>监控点位</label><span>{{ record.cameraLocation || '--' }}</span></div>
-          <div class="item"><label>整改人</label><span>{{ record.rectifier || '--' }}</span></div>
-          <div class="item"><label>复查人</label><span>{{ record.reviewer || '--' }}</span></div>
+          <div class="item"><label>施工单位整改人</label><span>{{ record.rectifier || '--' }}</span></div>
+          <div class="item"><label>监理单位复核人</label><span>{{ record.reviewer || '--' }}</span></div>
           <div class="item"><label>整改期限</label><span>{{ record.hazardDeadline || '--' }}</span></div>
           <div class="item"><label>整改状态</label><span>{{ record.rectifyStatus || '--' }}</span></div>
           <div class="item"><label>当前流程节点</label><span>{{ normalizeFlowNodeName(record.currentNode) || '--' }}</span></div>
@@ -103,7 +103,7 @@ const rectifyPhotos = computed(() => (record.value?.rectifyPhotos || []).map((ph
         <h4 class="card-title">复查信息</h4>
         <div class="text-row"><label>复查日期</label><span>{{ review?.time || '--' }}</span></div>
         <div class="text-row"><label>复查结论</label><span>{{ review ? (review.action === '复查通过' ? '通过' : '不通过') : '--' }}</span></div>
-        <div class="text-row"><label>复查人</label><span>{{ review?.operator || record.reviewer || '--' }}</span></div>
+        <div class="text-row"><label>监理单位复核人</label><span>{{ review?.operator || record.reviewer || '--' }}</span></div>
         <div class="text-row"><label>复查意见</label><span class="pre">{{ review?.remark || '--' }}</span></div>
       </section>
 
@@ -151,7 +151,7 @@ const rectifyPhotos = computed(() => (record.value?.rectifyPhotos || []).map((ph
 .item label { flex: 0 0 112px; color: var(--detail-muted, #747d89); }
 .item span { color: var(--detail-text, #1f2329); word-break: break-all; }
 .text-row { display: flex; gap: 10px; margin-bottom: 10px; font-size: 13px; }
-.text-row label { flex: 0 0 84px; color: var(--detail-muted, #747d89); }
+.text-row label { flex: 0 0 96px; color: var(--detail-muted, #747d89); }
 .text-row span { color: var(--detail-text, #1f2329); }
 .pre { white-space: pre-wrap; }
 .photo-row { display: flex; gap: 10px; margin-bottom: 10px; font-size: 13px; }

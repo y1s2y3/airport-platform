@@ -52,7 +52,7 @@ const hazardFields = computed(() => {
       value: emptyForMeeting ? '' : detail.value.reporter || props.record.reporter,
     },
     {
-      label: '整改人',
+      label: ['inspection', 'dispatch'].includes(props.record.channel) ? '施工单位整改人' : '整改人',
       value: emptyForMeeting ? '' : detail.value.rectifier || props.record.rectifier,
     },
     { label: '上报时间', value: detail.value.reportTime },

@@ -464,11 +464,11 @@ function handleSubmit(issueNow = false) {
       return
     }
     if (!form.rectifier.trim()) {
-      ElMessage.warning('请至少选择一位整改人')
+      ElMessage.warning('请至少选择一位施工单位整改人')
       return
     }
     if (!form.reviewer.trim()) {
-      ElMessage.warning('请至少选择一位复查人')
+      ElMessage.warning('请至少选择一位监理单位复核人')
       return
     }
     if (!form.hazardDeadline) {
@@ -891,26 +891,26 @@ watch(
                     <el-option v-for="item in hazardLevelOptions" :key="item" :label="item" :value="item" />
                   </el-select>
                 </el-form-item>
-                <el-form-item label="整改人" required>
+                <el-form-item label="施工单位整改人" required>
                   <InspectionPersonMultiSelect
                     v-model="form.rectifier"
                     :options="inspectorOptions"
                     :popper-class="MARK_POPPER_CLASS"
                     collapse-tags
                     collapse-tags-tooltip
-                    placeholder="请选择整改人（可多选）"
-                    aria-label="选择整改人"
+                    placeholder="请选择施工单位整改人（可多选）"
+                    aria-label="选择施工单位整改人"
                   />
                 </el-form-item>
-                <el-form-item label="复查人" required>
+                <el-form-item label="监理单位复核人" required>
                   <InspectionPersonMultiSelect
                     v-model="form.reviewer"
                     :options="inspectorOptions"
                     :popper-class="MARK_POPPER_CLASS"
                     collapse-tags
                     collapse-tags-tooltip
-                    placeholder="请选择复查人（可多选）"
-                    aria-label="选择复查人"
+                    placeholder="请选择监理单位复核人（可多选）"
+                    aria-label="选择监理单位复核人"
                   />
                 </el-form-item>
                 <el-form-item label="下发整改单抄送">

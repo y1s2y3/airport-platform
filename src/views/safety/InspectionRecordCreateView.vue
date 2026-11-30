@@ -144,8 +144,8 @@ function submitInspection() {
       if (!String(item.rectifyRequirement || '').trim()) return ElMessage.warning(`第 ${i + 1} 条隐患请填写整改要求`)
       if (!String(item.desc || '').trim()) return ElMessage.warning(`第 ${i + 1} 条隐患请填写说明`)
       if (!item.photos?.length) return ElMessage.warning(`第 ${i + 1} 条隐患请至少上传一张隐患照片`)
-      if (!item.rectifyPerson) return ElMessage.warning(`第 ${i + 1} 条隐患请选择整改人`)
-      if (!item.reviewPerson) return ElMessage.warning(`第 ${i + 1} 条隐患请选择复查人`)
+      if (!item.rectifyPerson) return ElMessage.warning(`第 ${i + 1} 条隐患请选择施工单位整改人`)
+      if (!item.reviewPerson) return ElMessage.warning(`第 ${i + 1} 条隐患请选择监理单位复核人`)
       if (!item.rectifyDeadline) return ElMessage.warning(`第 ${i + 1} 条隐患请选择整改截止日期`)
     }
   }
@@ -356,12 +356,12 @@ function submitInspection() {
           </div>
           <div class="hazard-rectify">
             <div class="hazard-row">
-              <span class="hazard-label">整改人<i>*</i></span>
-              <InspectionPersonMultiSelect v-model="hazard.rectifyPerson" :options="personOptions" :aria-label="`隐患${index + 1}整改人`" />
+              <span class="hazard-label">施工单位整改人<i>*</i></span>
+              <InspectionPersonMultiSelect v-model="hazard.rectifyPerson" :options="personOptions" :aria-label="`隐患${index + 1}施工单位整改人`" />
             </div>
             <div class="hazard-row">
-              <span class="hazard-label">复查人<i>*</i></span>
-              <InspectionPersonMultiSelect v-model="hazard.reviewPerson" :options="personOptions" :aria-label="`隐患${index + 1}复核人`" />
+              <span class="hazard-label">监理单位复核人<i>*</i></span>
+              <InspectionPersonMultiSelect v-model="hazard.reviewPerson" :options="personOptions" :aria-label="`隐患${index + 1}监理单位复核人`" />
             </div>
             <div v-for="field in INSPECTION_COPY_FIELDS" :key="field.key" class="hazard-row">
               <span class="hazard-label">{{ field.label }}</span>

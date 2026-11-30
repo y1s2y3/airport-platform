@@ -230,7 +230,7 @@ function handleSave() {
     form.projectIds.includes(project.id) && categories.some(category => !hasCompleteInspectionPersonConfig(project.id, category)),
   )
   if (incompleteProject) {
-    ElMessage.warning(`${incompleteProject.label}尚未完整配置巡检人、整改人和复查人，请先完成人员配置`)
+    ElMessage.warning(`${incompleteProject.label}尚未完整配置巡检人、施工单位整改人和监理单位复核人，请先完成人员配置`)
     return
   }
   if (!form.deadlineDate) { ElMessage.warning('请选择截止日期'); return }
