@@ -276,7 +276,7 @@ function statusTagType(row) {
           @node-click="selectProject"
         >
           <template #default="{ data }">
-            <span class="tree-row"><span class="tree-name" :title="data.label">{{ data.label }}</span><span class="tree-count">{{ data.count }}</span></span>
+            <span class="tree-row"><span class="tree-name" :title="data.label">{{ data.label }}</span></span>
           </template>
         </el-tree>
       </aside>

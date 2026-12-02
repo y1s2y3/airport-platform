@@ -50,10 +50,12 @@ const workCategoryColors = new Map([
   ['有限空间作业', '#bee77d'],
   ['夜间作业', '#ae9efa'],
   ['临时用电作业', '#c6d8e9'],
+  ['其他', '#8fa8bd'],
 ])
 
 const plotColors = ['#e68b77', '#55b698', '#718fdc', '#d9b16c', '#af94d0', '#96a1b5', '#63b9d7', '#a8bac9']
-const workCategories = DANGER_WORK_CATEGORY_OPTIONS.filter(label => label !== '不涉及危险作业')
+// 大屏按后台「8 类作业类别」统计：7 个危险作业类别 + 其他。
+const workCategories = [...DANGER_WORK_CATEGORY_OPTIONS.filter(label => label !== '不涉及危险作业'), '其他']
 export function workColor(index) {
   return plotColors[index % plotColors.length]
 }
@@ -341,7 +343,6 @@ export function groupProjects(rows, projects) {
 
 export function getWorkGroups(rows, projects) {
   const categories = [...new Set([...workCategories, ...rows.map(row => row.category)])]
-    .filter(category => rows.some(row => row.category === category))
   const groups = groupProjects(rows, projects).map(group => ({
     ...group,
     counts: categories.map(label => ({

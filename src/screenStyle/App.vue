@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 import { SHOW_HAZARD_SAMPLING } from '../config/hazardSamplingVisibility.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Aim } from '@element-plus/icons-vue'
@@ -385,19 +385,19 @@ onBeforeUnmount(() => {
 
             <SafetyPanel title="巡检隐患闭环" @details="openDetail('hazards')">
               <div class="hd-closure-summary">
-                <button class="hd-stat is-amber" type="button" @click="openDetail('hazards', 'overdue')">
+                <button class="hd-stat is-amber" type="button" @click="openDetail('hazards')">
                   <span>整改及验收逾期</span><strong>{{ hazards.overdue.length }}<small>条</small></strong>
                 </button>
               </div>
               <div class="hd-ring-row">
                 <button v-chart-tip="closureTip" class="hd-ring" type="button" :style="{ '--ring-fill': hazards.fill }"
-                  aria-label="查看本月下发整改单" @click="openDetail('hazards', 'month')">
+                  aria-label="查看本月下发整改单" @click="openDetail('hazards')">
                   <span><strong>{{ hazards.issued.length }}</strong><small>本月下发</small></span>
                 </button>
                 <div class="hd-legend">
                   <button v-for="state in hazards.byState" :key="state.label"
                     v-chart-tip="{ title: '本月下发整改单', rows: [closureStateTipRow(state)] }" type="button"
-                    @click="openDetail('hazards', 'month', '', state.label)">
+                    @click="openDetail('hazards')">
                     <i :style="{ '--legend-color': state.color }"></i><span>{{ state.label }}</span>
                     <b>{{ state.count }} 条</b><em>{{ percent(state.count, hazards.issued.length) }}</em>
                   </button>
@@ -429,8 +429,7 @@ onBeforeUnmount(() => {
                         <button v-for="segment in row.segments" :key="segment.label" type="button"
                           class="hd-hazard-segment" :style="{ '--hd-series': segment.color, flexGrow: segment.value }"
                           :aria-label="row.label + ' · ' + segment.label + ' · ' + segment.value + ' 张'"
-                          @click="openDetail('hazardCategories', '', '', segment.label, row.id)">
-                          <span v-if="segment.value / hazardAxisMax >= 0.15" aria-hidden="true">{{ segment.value }}</span>
+                          @click="openDetail('hazardCategories', '', '', '', row.id)">
                         </button>
                       </div>
                     </div>
@@ -451,11 +450,11 @@ onBeforeUnmount(() => {
                 @select="(row, segment) => openDetail('work', 'danger', row.id, segment?.label)" />
             </SafetyPanel>
 
-            <SafetyPanel title="危大工程管控" class="hd-metrics-panel" @details="openDetail('major', 'overview')">
+            <SafetyPanel title="危大工程管控" class="hd-metrics-panel" @details="openDetail('major')">
               <div class="hd-metric-cards" aria-label="危大工程管控汇总">
                 <button v-for="metric in majorMetrics" :key="metric.key" type="button" class="hd-stat hd-metric-card"
                   :style="{ '--hd-metric-color': metric.color }"
-                  @click="openDetail('major', metric.view, '', metric.filter)">
+                  @click="openDetail('major')">
                   <span>{{ metric.label }}</span>
                   <strong>{{ major[metric.key].length }}<small>{{ metric.unit }}</small></strong>
                 </button>
@@ -472,11 +471,11 @@ onBeforeUnmount(() => {
                       v-chart-tip="{ title: row.name, rows: majorMetrics.map(metric => ({
                         label: metric.label, value: row[metric.key] + ' ' + metric.unit, color: metric.color,
                       })) }">
-                      <th scope="row" class="hd-table-name"><button type="button" @click="openDetail('major', 'active', row.id)">{{ row.name }}</button></th>
+                      <th scope="row" class="hd-table-name"><button type="button" @click="openDetail('major', '', row.id)">{{ row.name }}</button></th>
                       <td v-for="metric in majorMetrics" :key="metric.key">
                         <button v-if="row[metric.key]" class="hd-table-count" :class="{ 'is-neutral': metric.key === 'active' }" type="button" :style="{ '--hd-series': metric.color }"
                           :aria-label="row.name + ' ' + metric.label + ' ' + row[metric.key] + ' ' + metric.unit"
-                          @click="openDetail('major', metric.view, row.id, metric.filter)">{{ row[metric.key] }}</button>
+                          @click="openDetail('major', '', row.id)">{{ row[metric.key] }}</button>
                         <span v-else class="hd-chart-zero">0</span>
                       </td>
                     </tr>
@@ -511,3 +510,4 @@ onBeforeUnmount(() => {
       @close="closeDetail" />
   </main>
 </template>
+
