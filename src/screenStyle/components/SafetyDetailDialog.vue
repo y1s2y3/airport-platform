@@ -7,7 +7,7 @@ import { ArrowLeft, Close } from '@element-plus/icons-vue'
 import {
   assessmentPeriods, assessmentPoints, displayTime, getAssessmentPreview, getGeneratedInspectionTasks, getHazardCategoryGroups,
   getMajorOverview, getNewHazards, getOpenMajorHazards, getSamplingRowsInRange, getWorkRows,
-  groupProjects, hazardStates, percent, safetyInspectionCategories,
+  groupProjects, hazardStates, percent,
 } from '../dashboardData.js'
 
 const props = defineProps({
@@ -18,7 +18,7 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 
 const panels = {
-  inspection: { title: '巡检执行', summary: '本月巡检任务', source: '巡检管理 · 巡检任务', tabs: {} },
+  inspection: { title: '巡检执行', source: '巡检管理 · 巡检任务', tabs: {} },
   hazards: { title: '巡检隐患闭环', source: '巡检管理 · 隐患清单', tabs: { month: '本月下发', overdue: '当前逾期', new: '本月新增' } },
   majorHazards: { title: '重大隐患未闭环', source: '巡检管理 · 隐患清单', tabs: { open: 'Ⅰ级未闭环整改单' } },
   sampling: { title: '抽检与全面复查', source: '隐患清单汇总 · 隐患问题清单汇总 / 抽检任务 / 施工隐患复查', tabs: { coverage: '指挥部抽查', results: '监理抽检', review: '施工全面复查' } },
@@ -49,6 +49,13 @@ const samplingRange = computed(() => {
 const projectId = ref(props.request.projectId || '')
 const keyword = ref('')
 const hazardCategory = ref(props.request.category || '')
+const inspectionScope = ref('month')
+const inspectionScopes = [
+  { value: 'month', label: '本月', summary: '本月巡检任务' },
+  { value: 'year', label: '本年', summary: '本年巡检任务' },
+  { value: 'all', label: '全部', summary: '全部巡检任务' },
+]
+const inspectionSummary = computed(() => inspectionScopes.find(item => item.value === inspectionScope.value)?.summary)
 const filter = ref(isSampling.value && !isSamplingOutcome.value ? '未办结' : props.request.filter || '')
 const periods = props.data.demo && DEMO_ASSESSMENT ? [DEMO_ASSESSMENT] : assessmentPeriods()
 const period = ref(periods[0]?.id || '')
@@ -88,7 +95,7 @@ function isTaskOverdue(row) {
 }
 
 function inspectionView() {
-  const rows = getGeneratedInspectionTasks(props.data.tasks, 'month', props.today)
+  const rows = getGeneratedInspectionTasks(props.data.tasks, inspectionScope.value, props.today)
   return view(rows,
     '项目名称|任务总数|下发任务数（N/M）|系统自建任务数|逾期任务数|任务完成率',
     '任务编号|巡检分类|任务来源|生成日期|日期依据|执行人|截止日期|执行状态',
@@ -100,8 +107,7 @@ function inspectionView() {
       return [group.name, total, completedDispatched + '/' + dispatched.length, selfBuilt.length,
         group.rows.filter(isTaskOverdue).length, percent(selfBuilt.length + completedDispatched, total)]
     },
-    row => [row.number, row.categories, row.source, row.generated, row.generatedFrom, row.executor, row.deadline, row.status],
-    safetyInspectionCategories, row => row.categories.split('、'))
+    row => [row.number, row.categories, row.source, row.generated, row.generatedFrom, row.executor, row.deadline, row.status])
 }
 
 function hazardView() {
@@ -260,9 +266,63 @@ const selectedName = computed(() => selected.value?.name || props.data.projects.
 const detailRows = computed(() => (selected.value?.rows || []).map(row => ({
   id: row.id, data: currentView.value.describe(row), entries: row.entries, parent: tab.value === 'review' ? row.parent : '',
 })))
+
+// 巡检执行三层下钻：项目台账 → 单项目任务台账（分页）→ 任务详情。
+const isInspection = computed(() => props.request.kind === 'inspection')
+const taskId = ref('')
+const taskPage = ref(1)
+const taskPageSize = ref(10)
+const projectTasks = computed(() => selected.value?.rows || [])
+const selectedTask = computed(() => projectTasks.value.find(row => row.id === taskId.value))
+const taskPages = computed(() => Math.max(1, Math.ceil(projectTasks.value.length / taskPageSize.value)))
+const pagedTasks = computed(() => {
+  const start = (taskPage.value - 1) * taskPageSize.value
+  return projectTasks.value.slice(start, start + taskPageSize.value)
+})
+const taskPageNumbers = computed(() => {
+  const start = Math.max(1, Math.min(taskPage.value - 2, taskPages.value - 4))
+  const end = Math.min(taskPages.value, start + 4)
+  return Array.from({ length: end - start + 1 }, (_, index) => start + index)
+})
+const inspectionTaskColumns = columns('任务单编号|巡检分类|检查类型|任务名称|登记人|巡检日期|状态|结果|是否逾期')
+function taskResultText(row) {
+  if (!row.completed) return '—'
+  return row.hazardCount > 0 ? '有隐患' : '正常'
+}
+const taskDetailFields = computed(() => {
+  const row = selectedTask.value
+  if (!row) return []
+  const project = props.data.projects.get(row.projectId)
+  return [
+    { label: '巡检任务单编号', value: row.number },
+    { label: '任务名称', value: row.taskName || '—' },
+    { label: '任务来源', value: row.source || '—' },
+    { label: '项目名称', value: project?.label || selectedName.value },
+    { label: '登记人', value: row.executor || '—' },
+    { label: '巡检分类', value: row.categories || '—' },
+    { label: '检查类型', value: row.inspectionType || '值班检查' },
+    { label: '危大工程现场巡视', value: row.majorHazardPatrol || '未关联' },
+    { label: '同行人', value: row.companions?.length ? row.companions.join('、') : '' },
+    { label: '截止日期', value: row.deadline || '—' },
+    { label: '巡检日期', value: row.executed || '—' },
+    { label: '状态', value: row.status || '—', tone: row.completed ? 'done' : 'pending' },
+  ]
+})
+watch([projectId, inspectionScope], () => {
+  taskId.value = ''
+  taskPage.value = 1
+})
+watch(taskPageSize, () => { taskPage.value = 1 })
+watch(taskPages, (pages) => { if (taskPage.value > pages) taskPage.value = pages })
+
 function selectProject(group) {
   projectId.value = group.id
   if (isMajorOverview.value) tab.value = group.values[1] || !group.values[3] ? 'active' : 'alerts'
+}
+
+function backToProjectLedger() {
+  taskId.value = ''
+  projectId.value = ''
 }
 
 // 考核排名下钻到单项目后，返回“所有项目”排名台账；把焦点还给刚才点开的项目，避免键盘焦点丢失。
@@ -307,7 +367,7 @@ function handleBackdrop(event) {
         <button type="button" class="hd-icon-button" aria-label="关闭明细" @click="close"><Close /></button>
       </header>
 
-      <div v-if="currentView" class="hd-dialog-controls" :class="{ 'hd-sampling-controls': isSampling }">
+      <div v-if="currentView && !(isInspection && taskId)" class="hd-dialog-controls" :class="{ 'hd-sampling-controls': isSampling }">
         <div v-if="Object.keys(panel.tabs).length > 1" class="hd-tabs" :aria-label="isSampling ? '抽查环节' : '明细视图'">
           <button v-for="(label, id) in panel.tabs" :key="id" type="button" :aria-pressed="activeTab === id"
             @click="changeTab(id)">{{ label }}</button>
@@ -327,6 +387,9 @@ function handleBackdrop(event) {
             <span aria-hidden="true">至</span>
             <input v-model="samplingEnd" type="date" aria-label="结束日期" :min="samplingStart || undefined" :max="today">
           </div>
+          <select v-if="request.kind === 'inspection'" v-model="inspectionScope" aria-label="任务统计范围">
+            <option v-for="item in inspectionScopes" :key="item.value" :value="item.value">{{ item.label }}</option>
+          </select>
           <select v-if="isHazardCategory && hazardCategories.groups.length" v-model="hazardCategory" aria-label="隐患类别">
             <option value="">全部类别</option>
             <option v-for="item in hazardCategories.groups" :key="item.id" :value="item.id">{{ item.label }} · {{ item.total }} 张</option>
@@ -340,50 +403,110 @@ function handleBackdrop(event) {
       </div>
       <template v-if="currentView">
         <div class="hd-dialog-caption">
-          <template v-if="projectId">
-            <button type="button" class="hd-text-button" @click="projectId = ''">全部项目</button>
-            <span aria-hidden="true">/</span><strong>{{ selectedName }}</strong>
-            <span>{{ detailRows.length }} {{ isHazardCategory || request.kind === 'majorHazards' ? '张' : '条' }}</span>
+          <template v-if="isInspection">
+            <button v-if="projectId" type="button" class="hd-back-button"
+              :aria-label="taskId ? '返回任务台账' : '返回项目台账'"
+              @click="taskId ? (taskId = '') : backToProjectLedger()">
+              <ArrowLeft aria-hidden="true" /><span>{{ taskId ? '返回任务台账' : '返回项目台账' }}</span>
+            </button>
+            <template v-if="taskId">
+              <strong>{{ selectedName }}</strong><span aria-hidden="true">/</span><strong>{{ selectedTask?.number }}</strong>
+            </template>
+            <template v-else-if="projectId">
+              <strong>{{ selectedName }}</strong><span>{{ projectTasks.length }} 条</span>
+            </template>
+            <template v-else>
+              <strong>{{ inspectionSummary }}</strong><span>{{ groups.length }} 个项目</span>
+            </template>
           </template>
           <template v-else>
-            <strong>{{ isHazardCategory ? '安全 · 其他' : (panel.summary || panel.tabs[activeTab]) }}</strong><span>{{ groups.length }} 个项目</span>
+            <template v-if="projectId">
+              <button type="button" class="hd-text-button" @click="projectId = ''">全部项目</button>
+              <span aria-hidden="true">/</span><strong>{{ selectedName }}</strong>
+              <span>{{ detailRows.length }} {{ isHazardCategory || request.kind === 'majorHazards' ? '张' : '条' }}</span>
+            </template>
+            <template v-else>
+              <strong>{{ isHazardCategory ? '安全 · 其他' : panel.tabs[activeTab] }}</strong><span>{{ groups.length }} 个项目</span>
+            </template>
           </template>
           <span v-if="isSampling && tab === 'coverage'">抽查结论截至今日</span>
           <span v-if="request.kind === 'work'">{{ today }}</span>
         </div>
-        <div class="hd-table-wrap">
-          <table v-if="!projectId && groups.length">
-            <thead><tr><th v-for="title in currentView.summaryColumns" :key="title">{{ title }}</th></tr></thead>
-            <tbody><tr v-for="group in groups" :key="group.id">
-              <td><button type="button" class="hd-text-button" @click="selectProject(group)">{{ group.name }}</button></td>
-              <td v-for="(value, index) in group.values.slice(1)" :key="index">{{ value }}</td>
-            </tr></tbody>
-          </table>
-          <table v-else-if="projectId && detailRows.length">
-            <thead><tr><th v-for="title in currentView.detailColumns" :key="title">{{ title }}</th></tr></thead>
-            <tbody>
-              <template v-for="row in detailRows" :key="row.id">
-                <tr><td v-for="(value, index) in row.data" :key="index">
-                  <button v-if="index === 0 && row.entries" type="button" class="hd-text-button"
-                    :aria-expanded="expandedBatch === row.id" @click="expandedBatch = expandedBatch === row.id ? '' : row.id">{{ value }}</button>
-                  <a v-else-if="row.parent && index === row.data.length - 1" class="hd-text-button"
-                    :href="originalSamplingTaskHref(row.parent)" target="_blank" rel="noopener">{{ value }}</a>
-                  <template v-else>{{ value || (value === 0 ? '0' : '—') }}</template>
-                </td></tr>
-                <tr v-if="row.entries && expandedBatch === row.id" class="hd-entries">
-                  <td :colspan="currentView.detailColumns.length">
-                    <ul>
-                      <li v-for="entry in row.entries" :key="entry.id">
-                        <strong>{{ entry.number }}</strong><span>{{ entry.description || '—' }}</span><b>{{ entry.outcome || '待办理' }}</b>
-                      </li>
-                    </ul>
-                  </td>
+
+        <template v-if="isInspection && taskId && selectedTask">
+          <div class="hd-task-detail">
+            <dl class="hd-task-fields">
+              <div v-for="field in taskDetailFields" :key="field.label">
+                <dt>{{ field.label }}</dt>
+                <dd :class="field.tone ? 'is-' + field.tone : ''">{{ field.value || '—' }}</dd>
+              </div>
+            </dl>
+          </div>
+        </template>
+        <template v-else>
+          <div class="hd-table-wrap">
+            <table v-if="isInspection && projectId" aria-label="项目巡检任务台账">
+              <thead><tr><th v-for="title in inspectionTaskColumns" :key="title">{{ title }}</th></tr></thead>
+              <tbody>
+                <tr v-for="row in pagedTasks" :key="row.id">
+                  <td><button type="button" class="hd-text-button" @click="taskId = row.id">{{ row.number }}</button></td>
+                  <td>{{ row.categories || '—' }}</td>
+                  <td>{{ row.inspectionType || '值班检查' }}</td>
+                  <td>{{ row.taskName || '—' }}</td>
+                  <td>{{ row.executor || '—' }}</td>
+                  <td>{{ row.status === '已完成' ? (row.executed || '—') : '—' }}</td>
+                  <td>{{ row.status }}</td>
+                  <td>{{ taskResultText(row) }}</td>
+                  <td class="hd-overdue-cell" :class="{ 'is-overdue': isTaskOverdue(row) }">{{ isTaskOverdue(row) ? '是' : '—' }}</td>
                 </tr>
-              </template>
-            </tbody>
-          </table>
-          <div v-else class="hd-dialog-empty">当前条件下暂无记录</div>
-        </div>
+              </tbody>
+            </table>
+            <table v-else-if="!projectId && groups.length">
+              <thead><tr><th v-for="title in currentView.summaryColumns" :key="title">{{ title }}</th></tr></thead>
+              <tbody><tr v-for="group in groups" :key="group.id">
+                <td><button type="button" class="hd-text-button" @click="selectProject(group)">{{ group.name }}</button></td>
+                <td v-for="(value, index) in group.values.slice(1)" :key="index">{{ value }}</td>
+              </tr></tbody>
+            </table>
+            <table v-else-if="projectId && detailRows.length">
+              <thead><tr><th v-for="title in currentView.detailColumns" :key="title">{{ title }}</th></tr></thead>
+              <tbody>
+                <template v-for="row in detailRows" :key="row.id">
+                  <tr><td v-for="(value, index) in row.data" :key="index">
+                    <button v-if="index === 0 && row.entries" type="button" class="hd-text-button"
+                      :aria-expanded="expandedBatch === row.id" @click="expandedBatch = expandedBatch === row.id ? '' : row.id">{{ value }}</button>
+                    <a v-else-if="row.parent && index === row.data.length - 1" class="hd-text-button"
+                      :href="originalSamplingTaskHref(row.parent)" target="_blank" rel="noopener">{{ value }}</a>
+                    <template v-else>{{ value || (value === 0 ? '0' : '—') }}</template>
+                  </td></tr>
+                  <tr v-if="row.entries && expandedBatch === row.id" class="hd-entries">
+                    <td :colspan="currentView.detailColumns.length">
+                      <ul>
+                        <li v-for="entry in row.entries" :key="entry.id">
+                          <strong>{{ entry.number }}</strong><span>{{ entry.description || '—' }}</span><b>{{ entry.outcome || '待办理' }}</b>
+                        </li>
+                      </ul>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+            <div v-else class="hd-dialog-empty">当前条件下暂无记录</div>
+          </div>
+          <div v-if="isInspection && projectId" class="hd-pagination" role="group" aria-label="任务台账分页">
+            <span>共 {{ projectTasks.length }} 条</span>
+            <select v-model.number="taskPageSize" aria-label="每页条数">
+              <option :value="10">10 条/页</option>
+              <option :value="20">20 条/页</option>
+              <option :value="50">50 条/页</option>
+            </select>
+            <button type="button" :disabled="taskPage <= 1" aria-label="上一页" @click="taskPage--">上一页</button>
+            <button v-for="page in taskPageNumbers" :key="page" type="button" class="hd-page-number"
+              :class="{ 'is-current': page === taskPage }" :aria-current="page === taskPage ? 'page' : undefined"
+              :aria-label="'第 ' + page + ' 页'" @click="taskPage = page">{{ page }}</button>
+            <button type="button" :disabled="taskPage >= taskPages" aria-label="下一页" @click="taskPage++">下一页</button>
+          </div>
+        </template>
       </template>
       <template v-else>
         <div v-if="!previewProject" class="hd-dialog-controls">

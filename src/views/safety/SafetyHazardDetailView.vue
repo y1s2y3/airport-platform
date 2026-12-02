@@ -292,8 +292,8 @@ function goBack() {
 .sct.colps { cursor:pointer; display:flex; align-items:center; justify-content:space-between; }
 .ar { font-size:12px; color:#868e96; font-weight:400; }
 .rf { display:flex; font-size:13px; line-height:1.7; padding:2px 0; }
-.rf label { width:70px; flex-shrink:0; color:#868e96; }
-.rf span { color:#212529; }
+.rf label { width:96px; flex-shrink:0; color:#868e96; white-space:nowrap; }
+.rf span { color:#212529; flex:1; min-width:0; }
 
 /* 内嵌子卡片 */
 .sc-inner { border:1px solid #e9ecef; border-radius:6px; padding:12px 14px; margin-bottom:8px; border-left:3px solid #8f0045; }

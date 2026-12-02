@@ -377,7 +377,8 @@ export function getOpenMajorHazards(rows) {
 
 export function getHazardCategoryGroups(rows) {
   const configured = getHazardLevels('安全')
-  const colors = ['#ea8e97', '#dfb578', '#81b9d9']
+  // 等级配色：Ⅰ级重大 #ffa6b1（红）、Ⅱ级重点关注 #ffca81（琥珀）、Ⅲ级一般隐患 #80edff（青）。
+  const colors = ['#ffa6b1', '#ffca81', '#80edff']
   const counts = new Map(configured.map(level => [level, 0]))
   const byCategory = new Map()
   for (const row of rows) {

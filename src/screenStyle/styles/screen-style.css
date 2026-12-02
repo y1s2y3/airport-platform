@@ -831,6 +831,22 @@
 .screen-style-app .hd-table-wrap .hd-raw-indicator { min-width: 300px; color: #aac9dc; }
 .screen-style-app .hd-text-button { padding: 0; border: 0; background: transparent; color: #94dfff; text-align: left; font-weight: 700; }
 .screen-style-app .hd-text-button:hover { color: white; text-decoration: underline; }
+.screen-style-app .hd-task-detail { min-height: min(290px, 44dvh); padding: 4px 16px; overflow: auto; border: 1px solid #3f6380; border-radius: 4px; background: #10253a4d; }
+.screen-style-app .hd-task-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 30px; margin: 0; }
+.screen-style-app .hd-task-fields > div { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid #5582a442; }
+.screen-style-app .hd-task-fields dt { color: #9fc0d8; font-size: 13px; }
+.screen-style-app .hd-task-fields dd { margin: 0; min-width: 0; color: #eaf6ff; font-size: 14px; overflow-wrap: anywhere; }
+.screen-style-app .hd-task-fields dd.is-done { color: #5be4b7; font-weight: 600; }
+.screen-style-app .hd-task-fields dd.is-pending { color: #ffca81; font-weight: 600; }
+.screen-style-app .hd-overdue-cell { color: #7fa1ba; }
+.screen-style-app .hd-overdue-cell.is-overdue { color: #ff929b; font-weight: 700; }
+.screen-style-app .hd-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; color: #b9d9ef; font-size: 13px; }
+.screen-style-app .hd-pagination select { min-height: 30px; padding: 0 6px; border: 1px solid #53778f; border-radius: 3px; background: #10283d; color: #d8ecf9; font-size: 13px; }
+.screen-style-app .hd-pagination button { min-height: 30px; padding: 0 10px; border: 1px solid #53778f; border-radius: 3px; background: #17324a; color: #d8ecf9; font-size: 13px; }
+.screen-style-app .hd-pagination button:not(:disabled):hover { background: #2d587b; border-color: #80c7e5; }
+.screen-style-app .hd-pagination button:disabled { opacity: .45; cursor: default; }
+.screen-style-app .hd-pagination .hd-page-number { min-width: 32px; padding: 0 6px; }
+.screen-style-app .hd-pagination .hd-page-number.is-current { background: #2f5f83; border-color: #9adcff; color: #fff; font-weight: 700; }
 .screen-style-app .hd-entries ul { display: grid; gap: 5px; list-style: none; padding: 0; margin: 0; }
 .screen-style-app .hd-entries li { display: grid; grid-template-columns: 1fr 2.5fr 90px; gap: 9px; padding: 4px 8px; background: #10293e; }
 .screen-style-app .hd-entries li b { text-align: right; color: #b1def5; }
@@ -848,4 +864,5 @@
   .screen-style-app .hd-dialog-head h2 { font-size: 20px; }
   .screen-style-app .hd-rank-detail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .screen-style-app .hd-filters :is(select, input) { min-width: 0; }
+  .screen-style-app .hd-task-fields { grid-template-columns: minmax(0, 1fr); }
 }

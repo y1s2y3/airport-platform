@@ -7,7 +7,7 @@
 export const APP_VERSION_BASE = '3.1.1'
 
 /** GitHub Pages 发布序号（从 0 开始；仓库内为「当前即将发布 / 下一版」序号） */
-export const APP_VERSION_PATCH = 26
+export const APP_VERSION_PATCH = 27
 
 export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
 
@@ -20,6 +20,7 @@ export const VERSION_CHANGELOG = [
     version: APP_VERSION,
     date: '2026-11-30',
     highlights: [
+      '整改信息「施工单位整改人」标签不再换行：标签列宽 70→96px 并禁止折行，值同行显示。',
       '巡检隐患详情、调度隐患详情、隐患清单汇总详情、COC 大屏明细、移动端查看页/处理页查看态：整改信息新增「施工单位整改人」，展示该单实际整改人。',
       '巡检任务、隐患清单、隐患清单汇总、调度隐患：选人筛选由多选下拉改为各人一个搜索框（登记人、整改人、复查人、同行人分别输入，模糊匹配）。',
       '调度隐患详情：「截图方式」改名为「来源」，与台账列表列名一致。',

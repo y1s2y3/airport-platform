@@ -1,6 +1,6 @@
 import { COC_PROJECT_OPTIONS } from '../../config/projectCatalog.js'
 import { buildRanking, getAssessmentIndicators, listTypeCapRows } from '../../mock/assessmentScore.js'
-import { HAZARD_LEVELS } from '../../config/inspectionManagement.js'
+import { HAZARD_LEVELS, INSPECTION_TYPES } from '../../config/inspectionManagement.js'
 import { assessmentPeriods, getAssessmentPreview, hazardStates } from '../dashboardData.js'
 
 export const DEMO_DATE = '2026-11-27'
@@ -14,6 +14,9 @@ const scenarios = [
   { id: 'demo-apron', label: '东职站坪', overdue: 3, done: 10, work: { 动土作业: 2, 夜间作业: 1, 临时用电作业: 1 }, major: 3, superMajor: 1 },
   { id: 'demo-pump', label: '2号雨水泵站', overdue: 2, done: 7, work: { 有限空间作业: 2, 吊装作业: 1 }, major: 2, superMajor: 1 },
 ]
+
+const safetyTaskNames = ['临时用电安全检查', '消防设施安全检查', '高处作业安全检查', '脚手架安全检查', '起重吊装安全检查']
+const otherTaskNames = ['文明施工检查', '现场围挡检查', '临时设施检查']
 
 const safetyHazards = [
   { name: '临边洞口', level: 0, description: '临边防护缺失，作业通道未封闭' },
@@ -123,8 +126,15 @@ export function createDemoDashboard() {
       const executed = completed ? day(17 + index % 10) : ''
       const selfCreated = completed && index % 5 === 0
       const id = `DEMO-XJ-${projectIndex + 1}-${index + 1}`
+      const category = index % 4 === 0 ? '其他' : '安全'
+      const taskNames = category === '安全' ? safetyTaskNames : otherTaskNames
       tasks.push({
-        id, projectId: project.id, number: id, categories: index % 4 === 0 ? '其他' : '安全',
+        id, projectId: project.id, number: id, categories: category,
+        inspectionType: INSPECTION_TYPES[(projectIndex + index) % INSPECTION_TYPES.length],
+        taskName: taskNames[(projectIndex + index) % taskNames.length],
+        companions: index % 6 === 2 ? ['周工'] : [],
+        hazardCount: completed && index % 3 === 0 ? 1 + index % 2 : 0,
+        itemCount: 6 + index % 5,
         source: selfCreated ? '系统自建' : '任务下发', executor: ['陈工', '赵工', '黄工', '林工'][index % 4],
         generated: selfCreated ? executed : day(2 + index % 14), generatedFrom: '任务生成时间',
         deadline: day(pending ? 29 + index % 2 : 17 + index % 10), dueThisMonth: !pending,
