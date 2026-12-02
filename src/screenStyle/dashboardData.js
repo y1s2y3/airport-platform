@@ -3,7 +3,7 @@ import { getHazardLevels, normalizeInspectionCategories } from '../config/inspec
 import { planData } from '../composables/useInspectionPlan.js'
 import { listMobileInspectionTasks } from '../mock/mobileInspectionTasks.js'
 import { listInspectionHazards } from '../mock/inspectionHazardQuery.js'
-import { SHOW_HAZARD_SAMPLING } from '../config/hazardSamplingVisibility.js'
+import { isHazardSamplingIndicatorVisible, SHOW_HAZARD_SAMPLING } from '../config/hazardSamplingVisibility.js'
 import { eligible, ensureSamplingExamples, parentSamplingTask, sampling, taskProgress } from '../mock/hazardSampling.js'
 import { getHazardIssueProjectOptions, getHazardIssueRows } from '../utils/hazardIssueSummary.js'
 import {
@@ -12,7 +12,7 @@ import {
 import { buildDailyWorkExportRecords } from '../coc/utils/dailyWorkExport.js'
 import { DANGER_WORK_CATEGORY_OPTIONS } from '../coc/config/dailyWorkSchema.js'
 import { buildLedgerRows, getCalendarAlerts, getLedgerStatus, getMajorHazardData } from '../utils/majorHazardManualStorage.js'
-import { buildRanking, listPeriodGroups } from '../mock/assessmentScore.js'
+import { buildRanking, getRankingGrades, listPeriodGroups } from '../mock/assessmentScore.js'
 
 export const TIME_ZONE = 'Asia/Shanghai'
 const dateFormatter = new Intl.DateTimeFormat('sv-SE', {
@@ -28,14 +28,31 @@ export const inspectionScopes = [
   { value: 'all', label: '全部' },
 ]
 
+const closurePalette = {
+  amber: '#ffc278',
+  cyan: '#17d7ed',
+  blue: '#159ceb',
+  green: '#5be4b7',
+}
+
 export const hazardStates = [
-  { label: '待整改', color: '#ffa85f', tone: 'amber' },
-  { label: '待验收', color: '#30d9e8', tone: 'cyan' },
-  { label: '待复查', color: '#408fff', tone: 'blue' },
-  { label: '已关闭', color: '#50ecb6', tone: 'green' },
+  { label: '待整改', color: closurePalette.amber, tone: 'amber' },
+  { label: '待验收', color: closurePalette.cyan, tone: 'cyan' },
+  { label: '待复查', color: closurePalette.blue, tone: 'blue' },
+  { label: '已关闭', color: closurePalette.green, tone: 'green' },
 ]
 
-const plotColors = ['#17bfff', '#4ee6ba', '#6193ff', '#ffb960', '#c1a4ff', '#4fe0ed', '#ff8194', '#a8bac9']
+const workCategoryColors = new Map([
+  ['动火作业', '#ffbd74'],
+  ['高处作业', closurePalette.green],
+  ['动土作业', '#459bfa'],
+  ['吊装作业', '#20d7f0'],
+  ['有限空间作业', '#bee77d'],
+  ['夜间作业', '#ae9efa'],
+  ['临时用电作业', '#c6d8e9'],
+])
+
+const plotColors = ['#e68b77', '#55b698', '#718fdc', '#d9b16c', '#af94d0', '#96a1b5', '#63b9d7', '#a8bac9']
 const workCategories = DANGER_WORK_CATEGORY_OPTIONS.filter(label => label !== '不涉及危险作业')
 export function workColor(index) {
   return plotColors[index % plotColors.length]
@@ -115,6 +132,24 @@ export function getGeneratedInspectionTasks(tasks, scope, today) {
   return tasks.filter(row => row.generated >= start && row.generated <= today)
 }
 
+export function getMonthlyInspectionProgress(tasks, today) {
+  const month = today.slice(0, 7)
+  const uniqueTasks = new Map(tasks.map(row => [row.id, row]))
+  const rows = []
+  let planned = 0
+  let executed = 0
+
+  for (const row of uniqueTasks.values()) {
+    if (row.source !== '任务下发' && row.source !== '系统自建') continue
+    const plannedThisMonth = dayKey(row.deadline || '').slice(0, 7) === month
+    const executedThisMonth = Boolean(row.completed && inMonth(row.executed || '', today))
+    if (plannedThisMonth) planned++
+    if (executedThisMonth) executed++
+    if (plannedThisMonth || executedThisMonth) rows.push({ ...row, plannedThisMonth, executedThisMonth })
+  }
+  return { planned, executed, rows }
+}
+
 export function loadDashboard(today) {
   const masterProjects = buildCocProjectOptions()
   const projects = new Map(masterProjects.map(project => [project.id, project]))
@@ -156,6 +191,7 @@ export function loadDashboard(today) {
     categories: normalizeInspectionCategories(row.inspectionCategories || row.inspectionCategory).join('、'),
     executor: row.executor || row.inspector,
     deadline: dayKey(row.deadline),
+    executed: dayKey(row.inspectionDate || '') || dayKey(row.inspDate || ''),
     status: row.status,
     completed: row.status === '已完成',
   })).map(row => ({
@@ -282,7 +318,8 @@ export function getWorkRows(data, date) {
     const item = toDangerWorkListItem(raw)
     if (!item) return []
     return [{
-      id: item.id, projectId: data.workProjectIds.get(raw.id), category: item.type || item.category || '未分类',
+      id: item.id, projectId: data.workProjectIds.get(raw.id), projectName: raw.projectName,
+      category: item.type || item.category || '未分类',
       contractor: item.contractor, content: item.subType || item.workContent, area: item.location,
       time: item.time, measures: item.measures,
     }]
@@ -294,7 +331,7 @@ export function groupProjects(rows, projects) {
   for (const row of rows) {
     if (!groups.has(row.projectId)) {
       groups.set(row.projectId, {
-        id: row.projectId, name: projects.get(row.projectId)?.label || '未匹配项目', rows: [],
+        id: row.projectId, name: projects.get(row.projectId)?.label || row.projectName || '未匹配项目', rows: [],
       })
     }
     groups.get(row.projectId).rows.push(row)
@@ -309,37 +346,80 @@ export function getWorkGroups(rows, projects) {
     ...group,
     counts: categories.map(label => ({
       label, value: group.rows.filter(row => row.category === label).length,
-      color: workColor(workCategories.includes(label) ? workCategories.indexOf(label) : workCategories.length + categories.indexOf(label)),
+      color: workCategoryColors.get(label) || workColor(workCategories.length + categories.indexOf(label)),
     })),
     total: group.rows.length,
   })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'zh-CN'))
   return { categories, groups }
 }
 
-export function getNewHazards(rows, scope) {
-  return rows.filter(row => row.newThisMonth && (row.category || '未填写') === scope)
+export const safetyInspectionCategories = ['安全', '其他']
+
+export function scopeSafetyDashboard(data) {
+  const tasks = data.tasks.flatMap(row => {
+    const categories = String(row.categories || '').split(/[、，,\s]+/)
+      .filter(category => safetyInspectionCategories.includes(category))
+    return categories.length ? [{ ...row, categories: [...new Set(categories)].join('、') }] : []
+  })
+  const hazards = data.hazards.filter(row => safetyInspectionCategories.includes(row.category))
+  return { ...data, tasks, hazards }
 }
 
-export function getHazardCategoryGroups(rows, scope) {
-  const configured = getHazardLevels(scope)
-  const colors = ['#ff8699', '#ffc46e', '#67d3f5']
-  const levels = [...new Set([...configured, ...rows.map(row => row.recordedLevel)])]
-    .filter(level => rows.some(row => row.recordedLevel === level))
-    .map((label, index) => ({
-      label,
-      color: label === '未填写' ? '#93a4b7' : colors[configured.indexOf(label)] || workColor(index),
-    }))
+export function getNewHazards(rows) {
+  return rows.filter(row => row.newThisMonth)
+}
+
+export function getOpenMajorHazards(rows) {
+  const [majorLevel] = getHazardLevels('安全')
+  return rows.filter(row => row.recordedLevel === majorLevel
+    && ['待整改', '待验收', '待复查'].includes(row.status))
+}
+
+export function getHazardCategoryGroups(rows) {
+  const configured = getHazardLevels('安全')
+  const colors = ['#ea8e97', '#dfb578', '#81b9d9']
+  const counts = new Map(configured.map(level => [level, 0]))
   const byCategory = new Map()
   for (const row of rows) {
+    counts.set(row.recordedLevel, (counts.get(row.recordedLevel) || 0) + 1)
     if (!byCategory.has(row.hazardCategory)) byCategory.set(row.hazardCategory, { id: row.hazardCategory, label: row.hazardCategory, rows: [] })
     byCategory.get(row.hazardCategory).rows.push(row)
   }
+  const levels = [...counts].map(([label, total], index) => ({
+    label, total,
+    color: label === '未填写' ? '#93a4b7' : colors[index] || workColor(index),
+  }))
   const groups = [...byCategory.values()].map(group => ({
     ...group,
     total: group.rows.length,
     segments: levels.map(level => ({ ...level, value: group.rows.filter(row => row.recordedLevel === level.label).length })),
   })).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'zh-CN'))
   return { levels, groups }
+}
+
+export function getMajorOverview(data) {
+  const engineering = [...new Map(data.engineering.map(row => [row.id, row])).values()]
+  const alerts = [...new Map(data.alerts.map(row => [row.id, row])).values()]
+  const active = engineering.filter(row => row.status === '在施')
+  const superMajor = active.filter(row => row.superMajor)
+  const overdue = engineering.filter(row => row.overdue)
+  const pendingAlerts = alerts.filter(row => !['已关闭', '已处理'].includes(row.status))
+  const projects = new Map([...data.projects].map(([id, project]) => [
+    id, { id, name: project.label, active: 0, superMajor: 0, pendingAlerts: 0 },
+  ]))
+
+  for (const [key, rows] of Object.entries({ active, superMajor, pendingAlerts })) {
+    for (const group of groupProjects(rows, data.projects)) {
+      if (!projects.has(group.id)) {
+        projects.set(group.id, { id: group.id, name: group.name, active: 0, superMajor: 0, pendingAlerts: 0 })
+      }
+      projects.get(group.id)[key] = group.rows.length
+    }
+  }
+  const rankedProjects = [...projects.values()].sort((a, b) =>
+    b.active - a.active || b.superMajor - a.superMajor || b.pendingAlerts - a.pendingAlerts
+      || a.name.localeCompare(b.name, 'zh-CN'))
+  return { active, superMajor, overdue, pendingAlerts, projects: rankedProjects }
 }
 
 export function assessmentPeriods() {
@@ -350,20 +430,36 @@ export function assessmentPoints(score, maximum) {
   return maximum ? Math.round(score * 1000 / maximum) / 10 : null
 }
 
-// 现有考核模块只提供原型分数，且不具备正式成绩查询接口。
-export function getAssessmentPreview(period, type) {
-  return buildRanking(period)
+const qualityHazardIndicators = new Set(['qm_hazard', 'qm_hazard_overdue'])
+const safetyAssessmentModules = [
+  { id: 'safety', name: '安全管理' },
+  { id: 'inspection', name: '巡检管理' },
+]
+
+// 以项目已参与考核的两类指标上限作为权重，折算为百分制。
+export function getAssessmentPreview(period, type, projects = buildRanking(period)) {
+  const grades = getRankingGrades(period)
+  return projects
     .filter(row => !type || row.assessment_type === type)
     .flatMap(row => {
-      const lines = row.lines.filter(line => ['inspect', 'hazard'].includes(line.indicator_id))
-      const involved = lines.filter(line => line.involved)
-      const maximum = involved.reduce((sum, line) => sum + line.cap, 0)
-      const deduct = involved.reduce((sum, line) => sum + line.deduct, 0)
+      const lines = row.lines.filter(line => isHazardSamplingIndicatorVisible(line.indicator_id)
+        && !qualityHazardIndicators.has(line.indicator_id)
+        && safetyAssessmentModules.some(module => module.id === line.category))
+      const modules = safetyAssessmentModules.map(module => {
+        const involved = lines.filter(line => line.category === module.id && line.involved)
+        const maximum = involved.reduce((total, line) => total + line.cap, 0)
+        const deduct = involved.reduce((total, line) => total + line.deduct, 0)
+        return { ...module, maximum, earned: Math.round((maximum - deduct) * 10) / 10 }
+      })
+      const maximum = modules.reduce((total, module) => total + module.maximum, 0)
       if (!maximum) return []
-      const score = Math.round((maximum - deduct) * 10) / 10
+      const score = Math.round(modules.reduce((total, module) => total + module.earned, 0) * 10) / 10
+      const points = assessmentPoints(score, maximum)
+      const grade = grades.find(level => points <= level.max && (points > level.min || (level.min_inclusive && points === level.min)))?.name || '—'
       return [{
-        id: row.project_id, name: row.project_name, type: row.assessment_type_name, score, maximum,
-        rate: score / maximum, points: assessmentPoints(score, maximum), lines,
+        id: row.project_id, name: row.project_name, type: row.assessment_type_name, typeId: row.assessment_type,
+        score, maximum, rate: score / maximum, points, grade, lines, modules,
       }]
     }).sort((a, b) => b.rate - a.rate || a.name.localeCompare(b.name, 'zh-CN'))
+    .map((row, index) => ({ ...row, rank: index + 1 }))
 }

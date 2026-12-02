@@ -229,6 +229,7 @@ function goBack() {
           <div class="inner-title">
             整改
           </div>
+          <div class="rf"><label>施工单位整改人</label><span>{{ rct.rectifier || info.rf || '—' }}</span></div>
           <div class="rf"><label>日期</label><span>{{ rct.date }}</span></div>
           <div class="rf"><label>照片</label><span>{{ rct.photos.join('、') }}</span></div>
           <div class="rf"><label>说明</label><span>{{ rct.note }}</span></div>

@@ -1,0 +1,61 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="11.3311" height="15.6592" viewBox="0 0 11.3311 15.6592" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="&#231;&#188;&#150;&#231;&#187;&#132; 14">
+<rect id="&#231;&#159;&#169;&#229;&#189;&#162;" x="3.89699" y="4.605" width="2.94728" height="8.56355" fill="url(#paint0_linear_0_4)"/>
+<g id="&#230;&#164;&#173;&#229;&#156;&#134;&#229;&#189;&#162;" filter="url(#filter0_f_0_4)">
+<ellipse cx="5.07631" cy="5.54921" rx="3.53674" ry="2.83093" fill="url(#paint1_radial_0_4)"/>
+</g>
+<g id="&#230;&#164;&#173;&#229;&#156;&#134;&#229;&#189;&#162;_2" opacity="0.953719" filter="url(#filter1_f_0_4)">
+<ellipse cx="5.66556" cy="5.07739" rx="2.94728" ry="2.3591" fill="url(#paint2_radial_0_4)"/>
+</g>
+<g id="&#230;&#164;&#173;&#229;&#156;&#134;&#229;&#189;&#162;_3" filter="url(#filter2_f_0_4)">
+<ellipse cx="5.0759" cy="11.6827" rx="1.17891" ry="1.88728" fill="url(#paint3_radial_0_4)"/>
+</g>
+<g id="&#230;&#164;&#173;&#229;&#156;&#134;&#229;&#189;&#162;_4" opacity="0.953719" filter="url(#filter3_f_0_4)">
+<ellipse cx="5.27249" cy="11.3682" rx="0.982427" ry="1.57274" fill="url(#paint4_radial_0_4)"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_f_0_4" x="0.18043" y="1.35914" width="9.79175" height="8.38013" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="0.67957" result="effect1_foregroundBlur_0_4"/>
+</filter>
+<filter id="filter1_f_0_4" x="0" y="0" width="11.3311" height="10.1548" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="1.35914" result="effect1_foregroundBlur_0_4"/>
+</filter>
+<filter id="filter2_f_0_4" x="2.53785" y="8.43629" width="5.07611" height="6.49285" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="0.67957" result="effect1_foregroundBlur_0_4"/>
+</filter>
+<filter id="filter3_f_0_4" x="1.57178" y="7.07715" width="7.40142" height="8.58204" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="1.35914" result="effect1_foregroundBlur_0_4"/>
+</filter>
+<linearGradient id="paint0_linear_0_4" x1="4.24843" y1="4.09443" x2="1.56177" y2="11.8489" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FDFDFD"/>
+<stop offset="0.368579" stop-color="#ECF7FF"/>
+<stop offset="0.631842" stop-color="#93CEFE"/>
+<stop offset="1" stop-color="#1D5ABC"/>
+</linearGradient>
+<radialGradient id="paint1_radial_0_4" cx="0" cy="0" r="1" gradientTransform="matrix(0.356822 2.85507 -3.5669 0.285613 5.07631 5.54921)" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="white" stop-opacity="0.01"/>
+</radialGradient>
+<radialGradient id="paint2_radial_0_4" cx="0" cy="0" r="1" gradientTransform="matrix(0.297352 2.37922 -2.97241 0.238011 5.66556 5.07739)" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="white" stop-opacity="0.01"/>
+</radialGradient>
+<radialGradient id="paint3_radial_0_4" cx="0" cy="0" r="1" gradientTransform="matrix(0.118941 1.90338 -1.18897 0.190408 5.0759 11.6827)" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="white" stop-opacity="0.01"/>
+</radialGradient>
+<radialGradient id="paint4_radial_0_4" cx="0" cy="0" r="1" gradientTransform="matrix(0.0991172 1.58615 -0.990804 0.158674 5.27249 11.3682)" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="white" stop-opacity="0.01"/>
+</radialGradient>
+</defs>
+</svg>

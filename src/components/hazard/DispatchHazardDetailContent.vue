@@ -77,6 +77,7 @@ const rectifyPhotos = computed(() => (record.value?.rectifyPhotos || []).map((ph
 
       <section class="card" v-if="rectification || record.rectifyRemark || rectifyPhotos.length">
         <h4 class="card-title">整改信息</h4>
+        <div class="text-row"><label>施工单位整改人</label><span>{{ record.rectifier || '--' }}</span></div>
         <div class="text-row"><label>整改日期</label><span>{{ rectification?.time || '--' }}</span></div>
         <div class="text-row"><label>整改说明</label><span class="pre">{{ record.rectifyRemark || rectification?.remark || '--' }}</span></div>
         <div class="photo-row">

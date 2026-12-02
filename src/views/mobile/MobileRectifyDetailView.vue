@@ -92,6 +92,7 @@ function goBack() {
       <div v-if="currentRectifications.length" class="sc">
         <div class="sct">整改信息</div>
         <div v-for="(r, i) in currentRectifications" :key="i" class="ic">
+          <div class="ir"><span class="il">施工单位整改人</span><span>{{ r.rectifier || record.rectifier || '--' }}</span></div>
           <div class="ir"><span class="il">整改日期</span><span>{{ r.date }}</span></div>
           <div class="ir"><span class="il">整改照片</span><span>{{ displayPhotos(r.photos) }}</span></div>
           <div class="ir"><span class="il">整改说明</span><span>{{ r.note }}</span></div>

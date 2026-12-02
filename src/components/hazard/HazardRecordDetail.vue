@@ -65,6 +65,7 @@ const formatTime = value => value ? new Date(value).toLocaleString('sv-SE') : '-
 
     <section v-if="rectification || rectPhotos.length" class="record-section">
       <h4>整改信息</h4>
+      <p v-if="row.rectifier">施工单位整改人：{{ row.rectifier }}</p>
       <p>{{ rectification || '--' }}</p>
       <p v-if="inspection?.rectification?.date">整改日期：{{ inspection.rectification.date }}</p>
       <div class="record-photos"><div v-for="(photo, index) in rectPhotos" :key="index"><el-image :src="photoUrl(photo, index)" :preview-src-list="rectPhotos.map(photoUrl)" :z-index="2000" preview-teleported fit="contain" /><small>{{ resolveDispatchHazardPhotoName(photo, index) }}</small></div></div>

@@ -1,11 +1,13 @@
 <script setup>
 import { isHazardSamplingIndicatorVisible } from '../../config/hazardSamplingVisibility.js'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Close } from '@element-plus/icons-vue'
+import { DEMO_ASSESSMENT } from '../mock/dashboardDemo.js'
+import { ArrowLeft, Close } from '@element-plus/icons-vue'
 import {
-  assessmentPeriods, dateGap, displayTime, getAssessmentPreview, getGeneratedInspectionTasks, getHazardCategoryGroups, getNewHazards, getWorkRows,
-  getSamplingRowsInRange, groupProjects, hazardStates, inspectionScopes, percent,
+  assessmentPeriods, assessmentPoints, displayTime, getAssessmentPreview, getGeneratedInspectionTasks, getHazardCategoryGroups,
+  getMajorOverview, getNewHazards, getOpenMajorHazards, getSamplingRowsInRange, getWorkRows,
+  groupProjects, hazardStates, percent, safetyInspectionCategories,
 } from '../dashboardData.js'
 
 const props = defineProps({
@@ -16,23 +18,22 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 
 const panels = {
-  inspection: { title: '巡检执行', source: '巡检管理 · 巡检任务', tabs: { generated: '任务总数', overdue: '当前逾期', month: '本月到期' } },
+  inspection: { title: '巡检执行', summary: '本月巡检任务', source: '巡检管理 · 巡检任务', tabs: {} },
   hazards: { title: '巡检隐患闭环', source: '巡检管理 · 隐患清单', tabs: { month: '本月下发', overdue: '当前逾期', new: '本月新增' } },
+  majorHazards: { title: '重大隐患未闭环', source: '巡检管理 · 隐患清单', tabs: { open: 'Ⅰ级未闭环整改单' } },
   sampling: { title: '抽检与全面复查', source: '隐患清单汇总 · 隐患问题清单汇总 / 抽检任务 / 施工隐患复查', tabs: { coverage: '指挥部抽查', results: '监理抽检', review: '施工全面复查' } },
-  hazardCategories: { title: '本月新增隐患分类', source: '巡检管理 · 隐患清单及隐患类别配置', tabs: { 安全: '安全', 质量: '质量' } },
+  hazardCategories: { title: '本月新增隐患分类', source: '巡检管理 · 隐患清单及隐患类别配置', tabs: {} },
   work: { title: '各项目当日危险作业', source: '施工作业申报 · 每日施工作业', tabs: { danger: '危险作业' } },
-  major: { title: '危大工程管控', source: '危大工程管理 · 危大清单 / 危大工程日历', tabs: { active: '在施工程', overdue: '超期未验收', alerts: '待处理异常' } },
-  assessment: { title: '月度巡检专项考核', source: '考核评分 · 考核排名 / 扣分明细', tabs: {} },
+  major: { title: '危大工程管控', source: '危大工程管理 · 危大清单 / 危大工程日历', tabs: { overview: '项目总览', active: '在施危大', overdue: '超期未验收', alerts: '待处置异常' } },
+  assessment: { title: '安全考核排名', source: '考核评分 · 安全管理、巡检管理 / 扣分明细', tabs: {} },
 }
 
 const panel = computed(() => panels[props.request.kind])
 const isHazardCategory = computed(() => props.request.kind === 'hazardCategories')
-const primaryTabs = computed(() => isHazardCategory.value
-  ? Object.fromEntries([...new Set(['安全', '质量', ...props.data.hazards.filter(row => row.newThisMonth).map(row => row.category || '未填写')])].map(scope => [scope, scope]))
-  : panel.value.tabs)
 const router = useRouter()
 const dialog = ref(null)
-const tab = ref(props.request.view || Object.keys(primaryTabs.value)[0])
+const tab = ref(props.request.view || Object.keys(panel.value.tabs)[0])
+const isMajorOverview = computed(() => props.request.kind === 'major' && tab.value === 'overview')
 const isSampling = computed(() => props.request.kind === 'sampling')
 const samplingPhase = computed(() => tab.value === 'sampling' ? 'results' : tab.value)
 const samplingOutcomeFilters = { coverage: ['未抽查', '已抽查'], results: ['不合格', '合格'] }
@@ -48,15 +49,13 @@ const samplingRange = computed(() => {
 const projectId = ref(props.request.projectId || '')
 const keyword = ref('')
 const hazardCategory = ref(props.request.category || '')
-const inspectionScope = ref('month')
 const filter = ref(isSampling.value && !isSamplingOutcome.value ? '未办结' : props.request.filter || '')
-const periods = assessmentPeriods()
+const periods = props.data.demo && DEMO_ASSESSMENT ? [DEMO_ASSESSMENT] : assessmentPeriods()
 const period = ref(periods[0]?.id || '')
 const assessmentType = ref('')
-const dueTasks = computed(() => props.data.tasks.filter(row => row.dueThisMonth))
-const newHazards = computed(() => isHazardCategory.value ? getNewHazards(props.data.hazards, tab.value) : [])
-const hazardCategories = computed(() => getHazardCategoryGroups(newHazards.value, tab.value))
-const unknownGeneratedCount = computed(() => props.data.tasks.filter(row => !row.generated).length)
+const majorOverview = computed(() => getMajorOverview(props.data))
+const newHazards = computed(() => isHazardCategory.value ? getNewHazards(props.data.hazards) : [])
+const hazardCategories = computed(() => getHazardCategoryGroups(newHazards.value))
 
 onMounted(() => dialog.value.showModal())
 watch(tab, () => {
@@ -83,27 +82,26 @@ function view(rows, summaryColumns, detailColumns, summarize, describe, filters 
     summarize, describe, filters, filterBy }
 }
 
+// 巡检任务逾期：任务未完成且当前日期已超过任务截止日期；已完成的任务不计入逾期。
+function isTaskOverdue(row) {
+  return Boolean(row.deadline && row.deadline < props.today && !row.completed)
+}
+
 function inspectionView() {
-  if (tab.value === 'generated') {
-    const generated = getGeneratedInspectionTasks(props.data.tasks, inspectionScope.value, props.today)
-    return view(generated, '项目|生成任务数|已完成|未完成',
-      '任务编号|巡检分类|任务来源|生成日期|日期依据|执行人|截止日期|执行状态',
-      group => {
-        const done = group.rows.filter(row => row.completed).length
-        return [group.name, group.rows.length, done, group.rows.length - done]
-      },
-      row => [row.number, row.categories, row.source, row.generated, row.generatedFrom, row.executor, row.deadline, row.status],
-      ['安全', '质量', '其他'], row => row.categories.split('、'))
-  }
-  const rows = tab.value === 'overdue' ? props.data.tasks.filter(row => row.overdue) : dueTasks.value
-  return view(rows, '项目|任务数|已完成|完成率|逾期',
-    '任务编号|巡检分类|执行人|截止日期|执行状态|逾期天数',
+  const rows = getGeneratedInspectionTasks(props.data.tasks, 'month', props.today)
+  return view(rows,
+    '项目名称|任务总数|下发任务数（N/M）|系统自建任务数|逾期任务数|任务完成率',
+    '任务编号|巡检分类|任务来源|生成日期|日期依据|执行人|截止日期|执行状态',
     group => {
-      const done = group.rows.filter(row => row.completed).length
-      return [group.name, group.rows.length, done, percent(done, group.rows.length), group.rows.filter(row => row.overdue).length]
+      const dispatched = group.rows.filter(row => row.source === '任务下发')
+      const selfBuilt = group.rows.filter(row => row.source === '系统自建')
+      const completedDispatched = dispatched.filter(row => row.completed).length
+      const total = dispatched.length + selfBuilt.length
+      return [group.name, total, completedDispatched + '/' + dispatched.length, selfBuilt.length,
+        group.rows.filter(isTaskOverdue).length, percent(selfBuilt.length + completedDispatched, total)]
     },
-    row => [row.number, row.categories, row.executor, row.deadline, row.status, row.overdue ? dateGap(props.today, row.deadline) : '—'],
-    ['安全', '质量', '其他'], row => row.categories.split('、'))
+    row => [row.number, row.categories, row.source, row.generated, row.generatedFrom, row.executor, row.deadline, row.status],
+    safetyInspectionCategories, row => row.categories.split('、'))
 }
 
 function hazardView() {
@@ -127,11 +125,22 @@ function hazardView() {
 function hazardCategoryView() {
   const rows = newHazards.value.filter(row => !hazardCategory.value || row.hazardCategory === hazardCategory.value)
   return view(rows, '项目|本月新增|隐患类别及数量',
-    '整改单号|隐患类别|隐患等级|隐患内容|登记日期|当前状态',
+    '整改单号|巡检分类|隐患类别|隐患等级|隐患内容|登记日期|当前状态',
     group => [group.name, group.rows.length,
-      getHazardCategoryGroups(group.rows, tab.value).groups.map(item => item.label + ' ' + item.total + ' 条').join(' · ')],
-    row => [row.number, row.hazardCategory, row.recordedLevel, row.description, row.registered, row.status],
+      getHazardCategoryGroups(group.rows).groups.map(item => item.label + ' ' + item.total + ' 张').join(' · ')],
+    row => [row.number, row.category, row.hazardCategory, row.recordedLevel, row.description, row.registered, row.status],
     hazardCategories.value.levels.map(level => level.label), row => [row.recordedLevel])
+}
+
+function openMajorHazardView() {
+  const rows = getOpenMajorHazards(props.data.hazards)
+  const states = hazardStates.filter(item => item.label !== '已关闭').map(item => item.label)
+  return view(rows, '项目|重大隐患未闭环|' + states.join('|'),
+    '整改单号|隐患内容|隐患等级|登记日期|整改截止日|状态／办理节点',
+    group => [group.name, group.rows.length, ...states.map(status => group.rows.filter(row => row.status === status).length)],
+    row => [row.number, row.description, row.recordedLevel, row.registered,
+      row.deadline, [row.status, row.node].filter(Boolean).join(' / ')],
+    states, row => [row.status])
 }
 
 function samplingView() {
@@ -185,14 +194,16 @@ function workView() {
 }
 
 function majorView() {
+  if (isMajorOverview.value) {
+    return { rows: [], summaryColumns: columns('项目|在施危大|其中超危|待处置异常'), filters: [] }
+  }
   if (tab.value === 'alerts') {
-    const rows = props.data.alerts.filter(row => row.status !== '已关闭')
-    return view(rows, '项目|待处理异常',
+    return view(majorOverview.value.pendingAlerts, '项目|待处置异常',
       '工程|施工部位|异常类型|异常内容|产生时间|处置状态',
       group => [group.name, group.rows.length],
       row => [row.name, row.part, row.kind, row.content, row.time, row.status])
   }
-  const rows = props.data.engineering.filter(row => tab.value === 'overdue' ? row.overdue : row.status === '在施')
+  const rows = tab.value === 'overdue' ? majorOverview.value.overdue : majorOverview.value.active
   return view(rows, '项目|工程数|其中超危|其中超期未验收',
     '工程|类别|超危|施工状态|施工部位／计划完工／验收',
     group => [group.name, group.rows.length, group.rows.filter(row => row.superMajor).length,
@@ -207,6 +218,7 @@ function majorView() {
 const currentView = computed(() => {
   if (props.request.kind === 'inspection') return inspectionView()
   if (props.request.kind === 'hazards') return hazardView()
+  if (props.request.kind === 'majorHazards') return openMajorHazardView()
   if (isHazardCategory.value) return hazardCategoryView()
   if (props.request.kind === 'sampling') return samplingView()
   if (props.request.kind === 'work') return workView()
@@ -216,17 +228,26 @@ const currentView = computed(() => {
 
 const activeTab = computed(() => isSampling.value ? samplingPhase.value : tab.value)
 const search = computed(() => keyword.value.trim().toLowerCase())
+function matchesProjectSearch(group) {
+  return !search.value || [group.name, props.data.projects.get(group.id)?.fullName]
+    .some(value => String(value || '').toLowerCase().includes(search.value))
+}
+
 const groups = computed(() => {
   const current = currentView.value
   if (!current) return []
+  if (isMajorOverview.value) {
+    return majorOverview.value.projects.filter(matchesProjectSearch).map(project => ({
+      id: project.id, name: project.name, rows: [], values: [project.name, project.active, project.superMajor, project.pendingAlerts],
+    }))
+  }
   const rows = current.rows.filter(row => !filter.value || current.filterBy?.(row).includes(filter.value))
   // 按结论筛选明细时，项目比率仍以所选日期内的全部单据为分母。
   const totals = isSamplingOutcome.value && samplingOutcomeFilters[tab.value].includes(filter.value)
     ? new Map(groupProjects(current.rows, props.data.projects).map(group => [group.id, group]))
     : null
   return groupProjects(rows, props.data.projects)
-    .filter(group => !search.value || [group.name, props.data.projects.get(group.id)?.fullName]
-      .some(value => String(value || '').toLowerCase().includes(search.value)))
+    .filter(matchesProjectSearch)
     .map(group => ({ ...group, values: current.summarize(totals?.get(group.id) || group) }))
     .sort((a, b) => {
       const isHazard = props.request.kind === 'hazards'
@@ -239,10 +260,34 @@ const selectedName = computed(() => selected.value?.name || props.data.projects.
 const detailRows = computed(() => (selected.value?.rows || []).map(row => ({
   id: row.id, data: currentView.value.describe(row), entries: row.entries, parent: tab.value === 'review' ? row.parent : '',
 })))
+function selectProject(group) {
+  projectId.value = group.id
+  if (isMajorOverview.value) tab.value = group.values[1] || !group.values[3] ? 'active' : 'alerts'
+}
+
+// 考核排名下钻到单项目后，返回“所有项目”排名台账；把焦点还给刚才点开的项目，避免键盘焦点丢失。
+function backToAllProjects() {
+  const id = projectId.value
+  projectId.value = ''
+  nextTick(() => {
+    if (!id) return
+    dialog.value?.querySelector(`[data-project-row="${CSS.escape(id)}"]`)?.focus()
+  })
+}
+
+function changeTab(nextTab) {
+  if (activeTab.value === nextTab) return
+  if (nextTab === 'overview') projectId.value = ''
+  tab.value = nextTab
+}
+
 const expandedBatch = ref('')
 watch([tab, projectId], () => { expandedBatch.value = '' })
-const previewRows = computed(() => period.value ? getAssessmentPreview(period.value, assessmentType.value)
-  .filter(row => !search.value || row.name.toLowerCase().includes(search.value)) : [])
+const previewRows = computed(() => {
+  const rows = props.data.demo ? props.data.assessment.filter(row => !assessmentType.value || row.typeId === assessmentType.value)
+    : period.value ? getAssessmentPreview(period.value, assessmentType.value) : []
+  return rows.filter(row => !search.value || row.name.toLowerCase().includes(search.value))
+})
 const previewProject = computed(() => previewRows.value.find(row => row.id === projectId.value))
 
 function close() {
@@ -258,14 +303,14 @@ function handleBackdrop(event) {
   <dialog ref="dialog" class="hd-dialog" aria-labelledby="hd-dialog-title" @cancel.prevent="close" @click="handleBackdrop">
     <div class="hd-dialog-inner">
       <header class="hd-dialog-head">
-        <div><p>工程指挥部 · 项目明细</p><h2 id="hd-dialog-title">{{ panel.title }}</h2></div>
+        <div><p v-if="!data.demo">工程指挥部 · 项目明细</p><h2 id="hd-dialog-title">{{ panel.title }}</h2></div>
         <button type="button" class="hd-icon-button" aria-label="关闭明细" @click="close"><Close /></button>
       </header>
 
       <div v-if="currentView" class="hd-dialog-controls" :class="{ 'hd-sampling-controls': isSampling }">
-        <div v-if="Object.keys(primaryTabs).length > 1" class="hd-tabs" :aria-label="isSampling ? '抽查环节' : '明细视图'">
-          <button v-for="(label, id) in primaryTabs" :key="id" type="button" :aria-pressed="activeTab === id"
-            @click="activeTab !== id && (tab = id)">{{ label }}</button>
+        <div v-if="Object.keys(panel.tabs).length > 1" class="hd-tabs" :aria-label="isSampling ? '抽查环节' : '明细视图'">
+          <button v-for="(label, id) in panel.tabs" :key="id" type="button" :aria-pressed="activeTab === id"
+            @click="changeTab(id)">{{ label }}</button>
         </div>
         <div v-if="isSampling && samplingPhase === 'results'" class="hd-tabs" aria-label="监理抽检视图">
           <button type="button" :aria-pressed="tab === 'results'" @click="tab = 'results'">抽检结果</button>
@@ -282,13 +327,9 @@ function handleBackdrop(event) {
             <span aria-hidden="true">至</span>
             <input v-model="samplingEnd" type="date" aria-label="结束日期" :min="samplingStart || undefined" :max="today">
           </div>
-          <select v-if="request.kind === 'inspection' && tab === 'generated'" aria-label="巡检任务统计范围"
-            v-model="inspectionScope">
-            <option v-for="scope in inspectionScopes" :key="scope.value" :value="scope.value">{{ scope.label }}</option>
-          </select>
           <select v-if="isHazardCategory && hazardCategories.groups.length" v-model="hazardCategory" aria-label="隐患类别">
             <option value="">全部类别</option>
-            <option v-for="item in hazardCategories.groups" :key="item.id" :value="item.id">{{ item.label }} · {{ item.total }} 条</option>
+            <option v-for="item in hazardCategories.groups" :key="item.id" :value="item.id">{{ item.label }} · {{ item.total }} 张</option>
           </select>
           <select v-if="currentView.filters.length" v-model="filter" :aria-label="isHazardCategory ? '隐患等级' : '筛选明细'">
             <option value="">{{ isHazardCategory ? '全部等级' : '全部条件' }}</option>
@@ -302,22 +343,19 @@ function handleBackdrop(event) {
           <template v-if="projectId">
             <button type="button" class="hd-text-button" @click="projectId = ''">全部项目</button>
             <span aria-hidden="true">/</span><strong>{{ selectedName }}</strong>
-            <span>{{ detailRows.length }} 条</span>
+            <span>{{ detailRows.length }} {{ isHazardCategory || request.kind === 'majorHazards' ? '张' : '条' }}</span>
           </template>
           <template v-else>
-            <strong>{{ primaryTabs[activeTab] }}</strong><span>{{ groups.length }} 个项目</span>
+            <strong>{{ isHazardCategory ? '安全 · 其他' : (panel.summary || panel.tabs[activeTab]) }}</strong><span>{{ groups.length }} 个项目</span>
           </template>
           <span v-if="isSampling && tab === 'coverage'">抽查结论截至今日</span>
           <span v-if="request.kind === 'work'">{{ today }}</span>
-          <span v-if="request.kind === 'inspection' && tab === 'generated' && unknownGeneratedCount">
-            {{ unknownGeneratedCount }} 条历史任务无生成日期，仅计入「全部」
-          </span>
         </div>
         <div class="hd-table-wrap">
           <table v-if="!projectId && groups.length">
             <thead><tr><th v-for="title in currentView.summaryColumns" :key="title">{{ title }}</th></tr></thead>
             <tbody><tr v-for="group in groups" :key="group.id">
-              <td><button type="button" class="hd-text-button" @click="projectId = group.id">{{ group.name }}</button></td>
+              <td><button type="button" class="hd-text-button" @click="selectProject(group)">{{ group.name }}</button></td>
               <td v-for="(value, index) in group.values.slice(1)" :key="index">{{ value }}</td>
             </tr></tbody>
           </table>
@@ -348,7 +386,7 @@ function handleBackdrop(event) {
         </div>
       </template>
       <template v-else>
-        <div class="hd-dialog-controls">
+        <div v-if="!previewProject" class="hd-dialog-controls">
           <div class="hd-filters">
             <select v-model="period" aria-label="考核月份">
               <option v-for="item in periods" :key="item.id" :value="item.id">{{ item.label }}</option>
@@ -358,32 +396,56 @@ function handleBackdrop(event) {
             </select>
             <input v-model="keyword" type="search" aria-label="搜索考核项目" placeholder="搜索项目">
           </div>
-          <span class="hd-example">原型示例 · 按专项上限折算百分制</span>
+          <span v-if="!data.demo" class="hd-example">两类实得分 ÷ 两类参与考核指标上限 × 100</span>
         </div>
-        <div class="hd-dialog-caption">
-          <button v-if="previewProject" type="button" class="hd-text-button" @click="projectId = ''">全部项目</button>
-          <strong>{{ previewProject?.name || '项目专项得分' }}</strong><span v-if="previewProject">{{ previewProject.points }} 分 · {{ previewProject.type }}</span>
+        <div class="hd-dialog-caption hd-caption-drill">
+          <button v-if="previewProject" type="button" class="hd-back-button" aria-label="返回所有项目考核排名"
+            @click="backToAllProjects">
+            <ArrowLeft aria-hidden="true" /><span>返回所有项目</span>
+          </button>
+          <strong>{{ previewProject?.name || '项目安全考核加权排名' }}</strong>
+          <span v-if="previewProject">{{ previewProject.points }} 分 · {{ previewProject.type }}</span>
+          <span v-else>{{ previewRows.length }} 个项目</span>
+        </div>
+        <div v-if="previewProject" class="hd-rank-detail-stats" aria-label="项目评分摘要">
+          <div><span>安全加权评分</span><strong>{{ previewProject.points.toFixed(1) }} 分</strong></div>
+          <div><span>指挥部排名</span><strong>第 {{ previewProject.rank }} 名</strong></div>
+          <div><span>等级</span><strong>{{ previewProject.grade }}</strong></div>
+          <div><span>加权扣分合计</span><strong>{{ (100 - previewProject.points).toFixed(1) }} 分</strong></div>
+        </div>
+        <div v-if="previewProject" class="hd-assessment-weights" aria-label="考核月份与模块权重">
+          <select v-model="period" class="hd-period-select" aria-label="考核月份">
+            <option v-for="item in periods" :key="item.id" :value="item.id">{{ item.label }}</option>
+          </select>
+          <div v-for="module in previewProject.modules" :key="module.id">
+            <strong>{{ module.name }}</strong>
+            <template v-if="module.maximum">{{ module.earned }}/{{ module.maximum }} 分 · 权重 {{ percent(module.maximum, previewProject.maximum) }}</template>
+            <template v-else>本期不涉及</template>
+          </div>
         </div>
         <div class="hd-table-wrap">
           <table v-if="previewProject">
-            <thead><tr><th>指标</th><th>考核值</th><th>上限</th><th>扣分</th></tr></thead>
+            <thead><tr><th>考核模块</th><th>指标</th><th>指标值</th><th>上限</th><th>扣分</th><th>加权扣分</th><th>原始指标</th></tr></thead>
             <tbody><tr v-for="line in previewProject.lines.filter(line => isHazardSamplingIndicatorVisible(line.indicator_id))" :key="line.indicator_id">
-              <td>{{ line.indicator_name }}</td><td>{{ line.value_text || '不涉及' }}</td>
+              <td>{{ line.category_name }}</td><td>{{ line.indicator_name }}</td><td>{{ line.value_text || '不涉及' }}</td>
               <td>{{ line.cap }}</td><td>{{ line.involved ? line.deduct : '—' }}</td>
+              <td>{{ line.involved ? assessmentPoints(line.deduct, previewProject.maximum).toFixed(1) : '—' }}</td>
+              <td class="hd-raw-indicator">{{ line.raw_text || '—' }}</td>
             </tr></tbody>
           </table>
           <table v-else-if="previewRows.length">
-            <thead><tr><th>项目</th><th>考核类型</th><th>专项得分／上限</th><th>专项得分（满分100）</th><th>扣分项</th></tr></thead>
+            <thead><tr><th>名次</th><th>项目</th><th>考核类型</th><th>安全管理得分／上限</th><th>巡检管理得分／上限</th><th>加权得分（满分100）</th><th>等级</th></tr></thead>
             <tbody><tr v-for="row in previewRows" :key="row.id">
-              <td><button type="button" class="hd-text-button" @click="projectId = row.id">{{ row.name }}</button></td>
-              <td>{{ row.type }}</td><td>{{ row.score }} / {{ row.maximum }}</td><td>{{ row.points }} 分</td>
-              <td>{{ row.lines.filter(line => isHazardSamplingIndicatorVisible(line.indicator_id) && line.involved && line.deduct > 0).map(line => line.indicator_name + ' ' + line.deduct + ' 分').join('、') || '—' }}</td>
+              <td>{{ row.rank }}</td><td><button type="button" class="hd-text-button" :data-project-row="row.id" @click="projectId = row.id">{{ row.name }}</button></td>
+              <td>{{ row.type }}</td>
+              <td v-for="module in row.modules" :key="module.id">{{ module.maximum ? module.earned + ' / ' + module.maximum : '不涉及' }}</td>
+              <td>{{ row.points }} 分</td><td>{{ row.grade }}</td>
             </tr></tbody>
           </table>
           <div v-else class="hd-dialog-empty">当前条件下暂无考核样例</div>
         </div>
       </template>
-      <footer class="hd-dialog-foot"><span>数据来源 · {{ panel.source }}</span><button type="button" class="hd-button" @click="close">关闭</button></footer>
+      <footer class="hd-dialog-foot"><span v-if="!data.demo">数据来源 · {{ panel.source }}</span><button type="button" class="hd-button" @click="close">关闭</button></footer>
     </div>
   </dialog>
 </template>
