@@ -12,6 +12,8 @@ const props = defineProps({
 })
 /** 大屏明细没有单号列，提示只写可见字段，避免引导用户按单号搜索。 */
 const popperClass = computed(() => (props.inScreen ? 'coc-dark-popper' : ''))
+/** 大屏明细不再提供关键词搜索（与其他大屏面板一致），设置项同步去掉 */
+const settingFields = computed(() => (props.inScreen ? HAZARD_FILTER_FIELDS.filter(f => f.key !== 'keyword') : HAZARD_FILTER_FIELDS))
 const keywordPlaceholder = computed(() => (props.inScreen
   ? '搜索隐患说明、类别、等级...'
   : '搜索整改单编号/巡检任务单编号...'))
@@ -23,7 +25,7 @@ const {
 
 <template>
   <div class="filter-bar" :class="{ 'filter-bar--coc': inScreen }">
-    <el-input v-if="isHazardFilterVisible('keyword')" v-model="filterForm.keyword" :placeholder="keywordPlaceholder" clearable style="width:280px" :prefix-icon="Search" />
+    <el-input v-if="isHazardFilterVisible('keyword') && !inScreen" v-model="filterForm.keyword" :placeholder="keywordPlaceholder" clearable style="width:280px" :prefix-icon="Search" />
     <el-select :popper-class="popperClass" v-if="isHazardFilterVisible('category')" v-model="filterForm.category" placeholder="巡检分类" clearable style="width:100px">
       <el-option v-for="category in INSPECTION_CATEGORIES" :key="category" :label="category" :value="category" />
     </el-select>
@@ -62,7 +64,7 @@ const {
       </template>
       <div class="filter-setting">
         <div class="filter-setting-title">隐患清单筛选设置</div>
-        <el-checkbox v-for="field in HAZARD_FILTER_FIELDS" :key="field.key" v-model="hazardFilterVisible[field.key]" @change="applyHazardFilterVisibility">{{ field.label }}</el-checkbox>
+        <el-checkbox v-for="field in settingFields" :key="field.key" v-model="hazardFilterVisible[field.key]" @change="applyHazardFilterVisibility">{{ field.label }}</el-checkbox>
       </div>
     </el-popover>
   </div>
