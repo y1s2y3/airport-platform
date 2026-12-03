@@ -128,6 +128,7 @@ const rawMenuTree = [
           { key: 'video-monitor-preview', label: '视频预览', icon: 'VideoPlay', path: '/video-monitor/preview', name: 'VideoMonitorPreview', component: 'VideoPreviewView', routeComponent: 'VideoMonitorPageView', levels: 'project', description: '项目级视频预览。' },
           { key: 'video-monitor-ledger', label: '设备台账', icon: 'Files', path: '/video-monitor/device-ledger', name: 'VideoMonitorLedger', component: 'DeviceLedgerView', routeComponent: 'VideoMonitorPageView', levels: 'project', description: '项目级设备台账。' },
           { key: 'video-monitor-group', label: '分组管理', icon: 'Folder', path: '/video-monitor/group', name: 'VideoMonitorGroup', component: 'DeviceGroupManageView', routeComponent: 'VideoMonitorPageView', levels: 'project', description: '项目级设备分组。' },
+          { key: 'video-monitor-playback', label: '视频回放', icon: 'VideoPlayback', path: '/video-monitor/playback', name: 'VideoMonitorPlayback', component: 'VideoPlaybackView', routeComponent: 'VideoMonitorPageView', levels: 'project', description: '项目级监控视频按日期与时间定位回放。' },
           { key: 'video-monitor-offline-notify', label: '离线通知配置', icon: 'Bell', path: '/video-monitor/offline-notify', name: 'VideoMonitorOfflineNotify', component: 'OfflineNotifyConfigView', routeComponent: 'VideoMonitorPageView', levels: 'project', description: '项目层级配置本项目视频离线分级通知规则与项目层级通知人员。' },
         ],
       },
@@ -1026,6 +1027,7 @@ export const viewLoaders = {
 
   VideoMonitorStatsView: () => import('../views/videoMonitor/VideoMonitorStatsView.vue'),
   VideoPreviewView: () => import('../views/videoMonitor/VideoPreviewView.vue'),
+  VideoPlaybackView: () => import('../views/videoMonitor/VideoPlaybackView.vue'),
   DeviceLedgerView: () => import('../views/videoMonitor/DeviceLedgerView.vue'),
   DeviceGroupManageView: () => import('../views/videoMonitor/DeviceGroupManageView.vue'),
   OfflineNotifyConfigView: () => import('../views/videoMonitor/OfflineNotifyConfigView.vue'),

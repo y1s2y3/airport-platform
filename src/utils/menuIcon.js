@@ -79,6 +79,7 @@ export const MENU_ICON_OUTLINE_ALIAS = {
 export const CUSTOM_MENU_ICONS = {
   AI: 'AI',
   Safety: 'Safety',
+  VideoPlayback: 'VideoPlayback',
 }
 
 /** 是否为自定义菜单图标 */

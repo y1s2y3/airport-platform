@@ -87,6 +87,7 @@ import {
 import { resolveMenuIconName } from '../utils/menuIcon.js'
 import AiScreenIcon from '../components/icons/AiScreenIcon.vue'
 import SafetyScreenIcon from '../components/icons/SafetyScreenIcon.vue'
+import VideoPlaybackIcon from '../components/icons/VideoPlaybackIcon.vue'
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -179,6 +180,7 @@ const icons = {
   Warning,
   AI: AiScreenIcon,
   Safety: SafetyScreenIcon,
+  VideoPlayback: VideoPlaybackIcon,
 }
 
 function iconComponent(name) {
