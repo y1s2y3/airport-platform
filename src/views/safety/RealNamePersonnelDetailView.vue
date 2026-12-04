@@ -24,6 +24,11 @@ import { asAttachList, attachRequiredOk, firstAttachName } from '../../constants
 
 const route = useRoute()
 const router = useRouter()
+const props = defineProps({
+  personnelId: { type: String, default: '' },
+  embedded: Boolean,
+  projectName: { type: String, default: '' },
+})
 const detail = ref(null)
 const phoneVisible = ref(false)
 const idVisible = ref(false)
@@ -32,8 +37,8 @@ const educationDraft = ref([])
 const educationSaving = ref(false)
 
 onMounted(() => {
-  detail.value = getPersonnelDetail(route.params.id)
-  if (!detail.value) {
+  detail.value = getPersonnelDetail(props.personnelId || route.params.id)
+  if (!detail.value && !props.embedded) {
     ElMessage.warning('未找到人员信息')
     router.replace({ name: 'RealNamePersonnel' })
   }
@@ -117,10 +122,10 @@ function saveEducation() {
 </script>
 
 <template>
-  <div v-if="detail" class="detail-page page-card">
+  <div v-if="detail" class="detail-page" :class="embedded ? 'is-embedded' : 'page-card'">
     <div class="page-header">
-      <div class="page-breadcrumb">人员实名制管理 / 人员实名制 / 详情</div>
-      <div class="page-toolbar">
+      <div v-if="!embedded" class="page-breadcrumb">人员实名制管理 / 人员实名制 / 详情</div>
+      <div v-if="!embedded" class="page-toolbar">
         <div class="toolbar-left">
           <el-button size="small" :icon="ArrowLeft" class="back-btn" @click="goBack">返回列表</el-button>
           <h1 class="page-title">人员详情</h1>
@@ -132,7 +137,7 @@ function saveEducation() {
           <h2 class="person-name">{{ detail.basic.name }}</h2>
           <div class="sub-meta">
             <span>{{ detail.basic.personnel_no }}</span>
-            <span>{{ getProjectLabel(detail.project_id) }}</span>
+            <span>{{ projectName || getProjectLabel(detail.project_id) }}</span>
             <span class="ap-status-tag" :class="entryStatusTagClass(detail.entry_status)">{{ detail.entry_status }}</span>
             <span>{{ detail.unit.personnel_category }} · {{ detail.unit.work_type }}</span>
           </div>
@@ -179,20 +184,23 @@ function saveEducation() {
           <el-descriptions-item label="证书有效期">{{ detail.unit.cert_valid_to || '--' }}</el-descriptions-item>
           <el-descriptions-item label="证书附件">
             <FileAttachmentPreview
+              v-if="detail.unit.special_cert_attachment"
               :name="detail.unit.special_cert_attachment"
               empty-text="--"
               size="sm"
+              :append-to-body="!embedded"
             />
+            <span v-else>--</span>
           </el-descriptions-item>
         </el-descriptions>
       </section>
 
       <section class="detail-section">
         <div class="section-title-row">
-          <div class="section-title">③ 三级安全教育完成情况（可编辑）</div>
-          <el-button type="primary" size="small" @click="openEducationEdit">编辑</el-button>
+          <div class="section-title">③ 三级安全教育完成情况{{ embedded ? '' : '（可编辑）' }}</div>
+          <el-button v-if="!embedded" type="primary" size="small" @click="openEducationEdit">编辑</el-button>
         </div>
-        <el-table :data="detail.safety_education" border stripe class="ap-table">
+        <el-table :data="detail.safety_education" border stripe :class="{ 'ap-table': !embedded }">
           <el-table-column type="index" label="序号" width="60" align="center" />
           <el-table-column label="教育类型" width="120">
             <template #default="{ row }">{{ educationTypeLabel(row.education_type) }}</template>
@@ -208,7 +216,7 @@ function saveEducation() {
           </el-table-column>
           <el-table-column label="培训证书" min-width="160">
             <template #default="{ row }">
-              <FileAttachmentPreview :name="row.certificate" empty-text="--" size="sm" />
+              <FileAttachmentPreview :name="row.certificate" empty-text="--" size="sm" :append-to-body="!embedded" />
             </template>
           </el-table-column>
         </el-table>
@@ -216,6 +224,7 @@ function saveEducation() {
     </div>
 
     <el-dialog
+      v-if="!embedded"
       v-model="educationEditVisible"
       title="编辑三级安全教育完成情况"
       width="860px"
@@ -282,6 +291,7 @@ function saveEducation() {
       </template>
     </el-dialog>
   </div>
+  <div v-else-if="embedded" class="hd-dialog-empty">暂无人员详情</div>
 </template>
 
 <style scoped>
@@ -329,4 +339,29 @@ function saveEducation() {
 }
 .section-title-row .section-title { margin-bottom: 0; }
 .education-edit-toolbar { margin-bottom: 12px; }
+.is-embedded {
+  --ap-text: #edf7ff;
+  --ap-text-secondary: #bad2e4;
+  --ap-border: #3f6583;
+  --ap-primary: #38799e;
+  --el-text-color-primary: #edf7ff;
+  --el-text-color-regular: #d7e7f4;
+  --el-border-color-lighter: #415f77;
+  --el-fill-color-light: #24445e;
+  --el-fill-color-lighter: #1e3b52;
+  --el-bg-color: #192f45;
+  --el-bg-color-overlay: #21384e;
+  --el-color-primary: #a1e2ff;
+  padding: 5px 2px;
+}
+.is-embedded .detail-section { background: #142b40; padding: 13px 15px; }
+.is-embedded :deep(.el-descriptions__body),
+.is-embedded :deep(.el-descriptions__content.el-descriptions__cell) { background: #192f45; }
+.is-embedded :deep(.el-table) {
+  --el-table-bg-color: #142b40;
+  --el-table-tr-bg-color: #142b40;
+  --el-table-header-bg-color: #24445e;
+  --el-table-row-hover-bg-color: #294b66;
+}
+.is-embedded :deep(.el-table__header th) { background: #24445e; color: #edf7ff; }
 </style>

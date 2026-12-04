@@ -11,7 +11,11 @@ import {
 } from '../coc/utils/dailyWorkStorage.js'
 import { buildDailyWorkExportRecords } from '../coc/utils/dailyWorkExport.js'
 import { DANGER_WORK_CATEGORY_OPTIONS } from '../coc/config/dailyWorkSchema.js'
-import { buildLedgerRows, getCalendarAlerts, getLedgerStatus, getMajorHazardData } from '../utils/majorHazardManualStorage.js'
+import { processChartColors } from './stackedBarColors.js'
+import {
+  buildLedgerRows, getCalendarAlerts, getLedgerControlPointChecklist, getLedgerPatrolRecords,
+  getLedgerStatus, getMajorHazardData,
+} from '../utils/majorHazardManualStorage.js'
 import { buildRanking, getRankingGrades, listPeriodGroups } from '../mock/assessmentScore.js'
 
 export const TIME_ZONE = 'Asia/Shanghai'
@@ -43,14 +47,14 @@ export const hazardStates = [
 ]
 
 const workCategoryColors = new Map([
-  ['动火作业', '#ffbd74'],
-  ['高处作业', closurePalette.green],
-  ['动土作业', '#459bfa'],
-  ['吊装作业', '#20d7f0'],
-  ['有限空间作业', '#bee77d'],
-  ['夜间作业', '#ae9efa'],
-  ['临时用电作业', '#c6d8e9'],
-  ['其他', '#8fa8bd'],
+  ['动火作业', processChartColors.amber],
+  ['高处作业', processChartColors.mint],
+  ['动土作业', '#82aaf8'],
+  ['吊装作业', processChartColors.blue],
+  ['有限空间作业', '#b8d977'],
+  ['夜间作业', processChartColors.violet],
+  ['临时用电作业', '#f3a1b9'],
+  ['其他', '#b6c6d8'],
 ])
 
 const plotColors = ['#e68b77', '#55b698', '#718fdc', '#d9b16c', '#af94d0', '#96a1b5', '#63b9d7', '#a8bac9']
@@ -132,6 +136,10 @@ export function getGeneratedInspectionTasks(tasks, scope, today) {
   if (scope === 'all') return tasks
   const start = scope === 'year' ? today.slice(0, 4) + '-01-01' : today.slice(0, 7) + '-01'
   return tasks.filter(row => row.generated >= start && row.generated <= today)
+}
+
+export function isInspectionTaskOverdue(task, today) {
+  return Boolean(task.deadline && task.deadline < today && !task.completed)
 }
 
 export function getMonthlyInspectionProgress(tasks, today) {
@@ -298,6 +306,9 @@ export function loadDashboard(today) {
         id: project.id + ':' + (row.sourceId || row.id), projectId: project.id, name: row.name,
         category: row.categoryName, superMajor: row.isSuperMajor === '是',
         status: getLedgerStatus(row), parts, overdue: parts.some(part => part.overdue),
+        ledger: row,
+        patrolRecords: getLedgerPatrolRecords(row),
+        controlPoints: getLedgerControlPointChecklist(data, row),
       })
     }
     const uniqueAlerts = new Map(getCalendarAlerts(project.id, data, ledgers).map(row => [row.id, row]))
@@ -376,10 +387,15 @@ export function getOpenMajorHazards(rows) {
     && ['待整改', '待验收', '待复查'].includes(row.status))
 }
 
+export function isHazardRectificationOverdue(row) {
+  return row.overdue && row.status === '待整改'
+}
+
+export const topHazardCategoryCount = 5
+export const remainingHazardCategories = 'remaining-hazard-categories'
+
 export function getHazardCategoryGroups(rows) {
   const configured = getHazardLevels('安全')
-  // 等级配色：Ⅰ级重大 #ffa6b1（红）、Ⅱ级重点关注 #ffca81（琥珀）、Ⅲ级一般隐患 #80edff（青）。
-  const colors = ['#ffa6b1', '#ffca81', '#80edff']
   const counts = new Map(configured.map(level => [level, 0]))
   const byCategory = new Map()
   for (const row of rows) {
@@ -387,14 +403,10 @@ export function getHazardCategoryGroups(rows) {
     if (!byCategory.has(row.hazardCategory)) byCategory.set(row.hazardCategory, { id: row.hazardCategory, label: row.hazardCategory, rows: [] })
     byCategory.get(row.hazardCategory).rows.push(row)
   }
-  const levels = [...counts].map(([label, total], index) => ({
-    label, total,
-    color: label === '未填写' ? '#93a4b7' : colors[index] || workColor(index),
-  }))
+  const levels = [...counts].map(([label, total]) => ({ label, total }))
   const groups = [...byCategory.values()].map(group => ({
     ...group,
     total: group.rows.length,
-    segments: levels.map(level => ({ ...level, value: group.rows.filter(row => row.recordedLevel === level.label).length })),
   })).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'zh-CN'))
   return { levels, groups }
 }

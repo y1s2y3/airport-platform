@@ -302,8 +302,8 @@ export const SCREEN_DATA = {
   },
 }
 
-/** 顶栏右侧天气（假数据） */
-export const SCREEN_WEATHER = { text: '多云', temperature: '28°C' }
+/** 大屏顶栏天气演示数据。 */
+export const SCREEN_WEATHER = { text: '晴', temperature: '32 °C', wind: '东南风 2 级' }
 
 /** 左上角区域标签 */
 export const SCREEN_SCOPE_LABEL = '深圳机场扩建工程 · T1航站区'

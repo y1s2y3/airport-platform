@@ -163,12 +163,13 @@ export function getIndicatorsByDevice(deviceId) {
   return DB.indicators.filter(i => i.deviceId === deviceId)
 }
 
-export function getMonitorData(projectId, hazardType, { pointId, indicatorId, startTime, endTime } = {}) {
+export function getMonitorData(projectId, hazardType, { pointId, deviceId, indicatorId, startTime, endTime } = {}) {
   ensureSeeded(projectId)
   const regionIds = DB.regions.filter(r => r.projectId === projectId && r.hazardType === hazardType).map(r => r.id)
   const pointIds = DB.points.filter(p => regionIds.includes(p.regionId)).map(p => p.id)
   let data = DB.monitorData.filter(m => m.projectId === projectId && pointIds.includes(m.pointId))
   if (pointId) data = data.filter(m => m.pointId === pointId)
+  if (deviceId) data = data.filter(m => m.deviceId === deviceId)
   if (indicatorId) data = data.filter(m => m.indicatorId === indicatorId)
   if (startTime) data = data.filter(m => m.collectTime >= startTime)
   if (endTime) data = data.filter(m => m.collectTime <= endTime)

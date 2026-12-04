@@ -1,37 +1,46 @@
-﻿<script setup>
-import { SHOW_HAZARD_SAMPLING } from '../config/hazardSamplingVisibility.js'
+<script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Aim } from '@element-plus/icons-vue'
+import { Aim, ArrowRight, Bell, CircleCheck, List, Timer, Tools, Warning } from '@element-plus/icons-vue'
 import SafetyPanel from './components/SafetyPanel.vue'
+import SafetyHazardGradeCard from './components/SafetyHazardGradeCard.vue'
+import DashboardMetricValue from './components/DashboardMetricValue.vue'
+import DashboardRingGlint from './components/DashboardRingGlint.vue'
+import DashboardDistributionRing from './components/DashboardDistributionRing.vue'
+import ProjectElementsDashboard from './components/ProjectElementsDashboard.vue'
+import qualityDashboardHtml from './assets/quality-dashboard.html?raw'
 import SafetyBarChart from './components/SafetyBarChart.vue'
 import { createDemoDashboard, DEMO_ASSESSMENT, DEMO_DATE } from './mock/dashboardDemo.js'
+import { SCREEN_WEATHER } from './mock/screenStyleData.js'
 import SafetyDetailDialog from './components/SafetyDetailDialog.vue'
 import { useChartTooltip, vChartTip } from './chartTooltip.js'
+import { canAnimateDashboard, provideDashboardCountProgress, scrollDashboardList, useDashboardPointRotation } from './dashboardMotion.js'
 import headerImage from './assets/figma/header.png'
 import aerialImage from './assets/figma/background.png'
 import situationTabs from './assets/figma/nav.png'
 import {
   clockText, dayKey, getHazardCategoryGroups, getNewHazards,
   getGeneratedInspectionTasks, getMajorOverview, getMonthlyInspectionProgress, getOpenMajorHazards,
-  getSamplingRowsInRange, getWorkGroups, getWorkRows, groupProjects,
-  hazardStates, percent, scopeSafetyDashboard,
+  getWorkGroups, getWorkRows, groupProjects, hazardStates, isHazardRectificationOverdue, isInspectionTaskOverdue,
+  percent, remainingHazardCategories, scopeSafetyDashboard, topHazardCategoryCount,
 } from './dashboardData.js'
 import './styles/screen-style.css'
+import './styles/dashboard-motion.css'
 
 const WIDTH = 1920
 const HEIGHT = 1080
-const REVIEW_BACKLOG_LABEL = '施工全面复查未办结'
 const sections = [
   { key: 'quality', label: '质量态势' },
   { key: 'safety', label: '安全态势' },
   { key: 'project', label: '项目要素' },
 ]
-const developmentSections = sections.filter(section => section.key !== 'safety')
 const rankViewport = ref(null)
-const hazardCategoryViewport = ref(null)
+const majorViewport = ref(null)
+const safetyMap = ref(null)
 const workChartRef = ref(null)
 const sectionOrder = ref(sections)
 const activeSection = computed(() => sectionOrder.value[1].key)
+const hasOpenedProject = ref(false)
+const fullscreenAvailable = document.fullscreenEnabled
 const scale = ref(1)
 const now = ref(new Date())
 const today = computed(() => dayKey(now.value))
@@ -44,12 +53,13 @@ const {
 const focusIndex = ref(0)
 let focusReturn
 let clockTimer
-let carouselTimer
 let listTimer
-let reducedMotion = false
+
+provideDashboardCountProgress(() => activeSection.value === 'safety' && !detail.value)
 
 const clock = computed(() => clockText(now.value))
 const canvasStyle = computed(() => ({ width: WIDTH + 'px', height: HEIGHT + 'px', transform: 'scale(' + scale.value + ')' }))
+const qualityStyle = computed(() => ({ width: WIDTH * scale.value + 'px', height: HEIGHT * scale.value + 'px' }))
 const assessmentRows = data.assessment
 const assessmentTop = assessmentRows.slice(0, 3)
 const assessmentOthers = assessmentRows.slice(3)
@@ -68,7 +78,7 @@ const assessmentTip = row => ({
 
 const inspection = computed(() => {
   const generated = getGeneratedInspectionTasks(data.tasks, 'month', DEMO_DATE)
-  const overdue = data.tasks.filter(row => row.overdue)
+  const overdue = data.tasks.filter(row => isInspectionTaskOverdue(row, DEMO_DATE))
   const month = getMonthlyInspectionProgress(data.tasks, DEMO_DATE)
   const projects = groupProjects(overdue, data.projects).sort((a, b) => b.rows.length - a.rows.length)
   return { generated, overdue, month, projects }
@@ -79,7 +89,7 @@ const overdueChart = computed(() => inspection.value.projects.slice(0, 5).map((g
 })))
 const hazards = computed(() => {
   const issued = data.hazards.filter(row => row.issuedThisMonth)
-  const overdue = data.hazards.filter(row => row.overdue)
+  const overdue = data.hazards.filter(isHazardRectificationOverdue)
   const byState = hazardStates.map(item => ({
     ...item, count: issued.filter(row => row.status === item.label).length,
   }))
@@ -112,39 +122,26 @@ function closureStateTipRow(state) {
     color: state.color,
   }
 }
-const sampling = computed(() => {
-  const monthStart = DEMO_DATE.slice(0, 7) + '-01'
-  const coverage = getSamplingRowsInRange(data.coverage, 'registered', monthStart, DEMO_DATE)
-  const results = getSamplingRowsInRange(data.results, 'time', monthStart, DEMO_DATE)
-  const pending = data.batches.filter(row => !row.complete)
-  return {
-    covers: coverage.length,
-    covered: coverage.filter(row => row.check).length,
-    samples: results.length,
-    failed: results.filter(row => row.outcome === '不合格').length,
-    monitor: pending.filter(row => row.stage === 'supervisor'),
-    review: pending.filter(row => row.stage === 'manager'),
-  }
-})
 const hazardChart = getHazardCategoryGroups(getNewHazards(data.hazards))
-const hazardColumns = hazardChart.groups.map(row => ({
-  ...row,
-  segments: row.segments.filter(segment => segment.value > 0),
-  tooltip: {
-    title: row.label,
-    rows: [
-      { label: '整改单合计', value: row.total + ' 张' },
-      ...row.segments.map(segment => ({
-        label: segment.label, value: segment.value + ' 张', color: segment.color,
-      })),
-    ],
-  },
+const hazardCategoryColors = ['#2ea9e5', '#39dcec', '#58dfb1', '#ffce74', '#a59ee9']
+const hazardCategoryDistribution = hazardChart.groups.slice(0, topHazardCategoryCount).map((row, index) => ({
+  id: row.id, label: row.label, count: row.total, color: hazardCategoryColors[index],
 }))
-const hazardAxisStep = Math.max(1, Math.ceil(Math.max(0, ...hazardChart.groups.map(group => group.total)) / 3))
-const hazardAxisMax = hazardAxisStep * 3
-const hazardTicks = [hazardAxisMax, hazardAxisStep * 2, hazardAxisStep, 0]
-const gradeLabels = { 'Ⅰ': 'Ⅰ级 · 重大隐患', 'Ⅱ': 'Ⅱ级 · 重点关注', 'Ⅲ': 'Ⅲ级 · 一般隐患' }
-const hazardGradeCards = hazardChart.levels.filter(level => gradeLabels[level.label[0]])
+if (hazardCategoryDistribution.length) {
+  hazardCategoryDistribution.push({
+    id: remainingHazardCategories, label: '其他', color: '#94acbf',
+    count: hazardChart.groups.slice(topHazardCategoryCount).reduce((total, group) => total + group.total, 0),
+  })
+}
+const hazardGradeDesign = {
+  'Ⅰ': { label: 'Ⅰ级 · 重大隐患', tone: 'major' },
+  'Ⅱ': { label: 'Ⅱ级 · 重点关注', tone: 'watch' },
+  'Ⅲ': { label: 'Ⅲ级 · 一般隐患', tone: 'general' },
+}
+const hazardGradeCards = hazardChart.levels.flatMap(level => {
+  const design = hazardGradeDesign[level.label[0]]
+  return design ? [{ ...design, total: level.total, filter: level.label }] : []
+})
 const workRows = computed(() => getWorkRows(data, DEMO_DATE))
 const workChart = computed(() => getWorkGroups(workRows.value, data.projects).groups.map(group => ({
   id: group.id, label: group.name, total: group.total, segments: group.counts,
@@ -152,51 +149,58 @@ const workChart = computed(() => getWorkGroups(workRows.value, data.projects).gr
 const workLegend = computed(() => workChart.value[0]?.segments || [])
 const major = getMajorOverview(data)
 const majorMetrics = [
-  { key: 'active', label: '在施危大', unit: '项', color: '#81cde4', view: 'active' },
-  { key: 'superMajor', label: '其中超危', unit: '项', color: '#dfb578', view: 'active', filter: '超危工程' },
-  { key: 'pendingAlerts', label: '待处置异常', unit: '条', color: '#ea8e97', view: 'alerts' },
+  { key: 'active', label: '在施危大', icon: Tools, unit: '项', color: '#81cde4', view: 'active' },
+  { key: 'superMajor', label: '其中超危', icon: Warning, unit: '项', color: '#dfb578', view: 'active', filter: '超危工程' },
+  { key: 'pendingAlerts', label: '待处置异常', icon: Bell, unit: '条', color: '#ea8e97', view: 'alerts' },
 ]
-const keyTopics = [
-  { label: '隐患整改逾期', unit: '条', tone: 'amber', kind: 'hazards', view: 'overdue', filter: '待整改',
-    rows: hazards.value.overdue.filter(row => row.status === '待整改') },
-  { label: '重大隐患未闭环', unit: '条', tone: 'red', kind: 'majorHazards',
-    rows: getOpenMajorHazards(data.hazards) },
-  { label: '危大工程超期未验收', unit: '项', tone: 'amber', kind: 'major', view: 'overdue',
-    rows: major.overdue },
-]
-
-const spotlight = computed(() => {
-  const topics = [
-    ...keyTopics,
-    ...(SHOW_HAZARD_SAMPLING ? [{ label: REVIEW_BACKLOG_LABEL, unit: '批', tone: 'cyan', kind: 'sampling', view: 'review', rows: sampling.value.review }] : []),
-    { label: '当日危险作业', unit: '条', tone: 'cyan', kind: 'work', view: 'danger', rows: workRows.value },
-  ]
-  const items = new Map()
-  for (const topic of topics) {
-    const groups = groupProjects(topic.rows, data.projects).sort((a, b) => b.rows.length - a.rows.length)
-    for (const group of groups.slice(0, 3)) {
-      const entry = { ...topic, count: group.rows.length }
-      const point = items.get(group.id)
-      if (point) point.metrics.push(entry)
-      else items.set(group.id, { id: group.id, name: group.name, metrics: [entry] })
-    }
-  }
-  return [...items.values()].slice(0, 7)
-})
 const pinSlots = [
   { x: 42, y: 39 }, { x: 62, y: 52 }, { x: 44, y: 70 }, { x: 55, y: 33 },
   { x: 59, y: 76 }, { x: 64, y: 39 }, { x: 48, y: 56 },
 ]
-function pointTone(point) {
-  if (point.metrics.some(metric => metric.tone === 'red')) return 'red'
-  return point.metrics.some(metric => metric.tone === 'amber') ? 'gold' : 'blue'
-}
+const spotlight = computed(() => {
+  const sources = {
+    inspection: inspection.value.overdue,
+    hazards: hazards.value.overdue,
+    work: workRows.value,
+    activeMajor: major.active,
+    superMajor: major.superMajor,
+    openMajorHazards: getOpenMajorHazards(data.hazards),
+  }
+  const points = new Map()
+  for (const [key, rows] of Object.entries(sources)) {
+    for (const group of groupProjects(rows, data.projects)) {
+      if (!points.has(group.id)) points.set(group.id, { id: group.id, name: group.name, counts: {} })
+      points.get(group.id).counts[key] = group.rows.length
+    }
+  }
+  const ranked = [...points.values()].map(point => {
+    const { inspection = 0, hazards = 0, superMajor = 0, openMajorHazards = 0 } = point.counts
+    const hasOverdue = Boolean(inspection || hazards)
+    return {
+      ...point, hasOverdue,
+      tone: openMajorHazards ? 'red' : hasOverdue || superMajor ? 'gold' : 'blue',
+    }
+  }).sort((a, b) => (b.counts.openMajorHazards ?? 0) - (a.counts.openMajorHazards ?? 0)
+    || Number(b.hasOverdue) - Number(a.hasOverdue)
+    || (b.counts.hazards ?? 0) - (a.counts.hazards ?? 0)
+    || (b.counts.inspection ?? 0) - (a.counts.inspection ?? 0)
+    || (b.counts.work ?? 0) - (a.counts.work ?? 0))
+  return ranked.slice(0, pinSlots.length)
+})
 const activePin = computed(() => spotlight.value[focusIndex.value])
-const totals = keyTopics.map(topic => ({ ...topic, count: topic.rows.length }))
 
 function resize() {
   hideChartTooltip()
   scale.value = Math.min(window.innerWidth / WIDTH, window.innerHeight / HEIGHT)
+}
+
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch (error) {
+    console.warn('数字大屏无法切换全屏', error)
+  }
 }
 
 function selectSection(index) {
@@ -204,6 +208,7 @@ function selectSection(index) {
   hideChartTooltip()
   const order = [...sectionOrder.value]
   const selected = order[index]
+  if (selected.key === 'project') hasOpenedProject.value = true
   order[index] = order[1]
   order[1] = selected
   sectionOrder.value = order
@@ -231,56 +236,37 @@ function openDetail(kind, view, projectId, filter, category) {
   detail.value = { kind, view, projectId, filter, category }
 }
 
-function openPin(point, metric = point.metrics[0]) {
-  openDetail(metric.kind, metric.view, point.id, metric.filter)
-}
-
 function closeDetail() {
   detail.value = null
+  holdSafetyPoint()
   nextTick(() => focusReturn?.focus())
 }
 
-function scrollList(list, itemSelector, direction = 'top') {
-  if (!list || list.matches(':hover, :focus-within')) return
-
-  const [first, second] = list.querySelectorAll(itemSelector)
-  if (!second) return
-  const horizontal = direction === 'left'
-  const offset = horizontal ? 'offsetLeft' : 'offsetTop'
-  const scrollPosition = horizontal ? 'scrollLeft' : 'scrollTop'
-  const step = second[offset] - first[offset]
-  const last = horizontal ? list.scrollWidth - list.clientWidth : list.scrollHeight - list.clientHeight
-  if (step <= 0 || last <= 0) return
-  if (list[scrollPosition] >= last - 1) {
-    list[scrollPosition] = 0
-    return
-  }
-  const next = (Math.round(list[scrollPosition] / step) + 1) * step
-  list.scrollTo({ [direction]: Math.min(next, last), behavior: 'smooth' })
+function selectSafetyPoint(index) {
+  focusIndex.value = index
+  holdSafetyPoint()
 }
+
+const holdSafetyPoint = useDashboardPointRotation(safetyMap, () => activeSection.value !== 'safety' || detail.value, () => {
+  const size = spotlight.value.length
+  if (size > 1) focusIndex.value = (focusIndex.value + 1) % size
+})
 
 onMounted(() => {
   resize()
-  reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   window.addEventListener('resize', resize)
   clockTimer = window.setInterval(() => { now.value = new Date() }, 1000)
-  carouselTimer = window.setInterval(() => {
-    if (activeSection.value !== 'safety' || reducedMotion || detail.value || document.hidden) return
-    const size = spotlight.value.length
-    if (size > 1) focusIndex.value = (focusIndex.value + 1) % size
-  }, 12000)
   listTimer = window.setInterval(() => {
-    if (activeSection.value !== 'safety' || reducedMotion || detail.value || document.hidden) return
-    scrollList(rankViewport.value, 'tbody tr')
-    scrollList(hazardCategoryViewport.value, '.hd-hazard-column', 'left')
-    scrollList(workChartRef.value?.viewport, '.hd-chart-row')
+    if (activeSection.value !== 'safety' || detail.value || !canAnimateDashboard()) return
+    scrollDashboardList(rankViewport.value, 'tbody tr')
+    scrollDashboardList(workChartRef.value?.viewport, '.hd-chart-row')
+    scrollDashboardList(majorViewport.value, 'tbody tr')
   }, 3000)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', resize)
   window.clearInterval(clockTimer)
-  window.clearInterval(carouselTimer)
   window.clearInterval(listTimer)
 })
 </script>
@@ -291,15 +277,27 @@ onBeforeUnmount(() => {
     @focusin="!detail && focusChartTooltip($event)" @focusout="blurChartTooltip"
     @keydown.esc="hideChartTooltip" @scroll.capture.passive="scrollChartTooltip">
     <div class="hd-viewport">
-      <div class="hd-canvas" :style="canvasStyle">
-        <img class="hd-background" :src="aerialImage" alt="" draggable="false">
-        <div class="hd-map-tint" aria-hidden="true"></div>
-        <div class="hd-frame" aria-hidden="true"></div>
-        <img class="hd-frame-header" :src="headerImage" alt="" draggable="false">
-        <header class="hd-header">
-          <h1>工程建设智慧管控一体化平台</h1>
-          <div class="hd-clock"><strong>{{ clock }}</strong><span>{{ today }}<br>北京时间</span></div>
-        </header>
+      <section v-if="activeSection === 'quality'" id="hd-view-quality" class="hd-quality" :style="qualityStyle"
+        role="tabpanel" aria-labelledby="hd-tab-quality">
+        <iframe :srcdoc="qualityDashboardHtml" title="质量态势大屏" sandbox="allow-scripts"></iframe>
+        <button v-if="fullscreenAvailable" class="hd-quality-fullscreen" type="button" title="全屏 / 退出全屏"
+          aria-label="切换全屏" @click="toggleFullscreen">⛶</button>
+      </section>
+      <div class="hd-canvas" :class="{ 'is-quality': activeSection === 'quality' }" :style="canvasStyle">
+        <template v-if="activeSection !== 'quality'">
+          <img class="hd-background" :src="aerialImage" alt="" draggable="false">
+          <div class="hd-map-tint" aria-hidden="true"></div>
+          <div class="hd-frame" aria-hidden="true"></div>
+          <img class="hd-frame-header" :src="headerImage" alt="" draggable="false">
+          <header class="hd-header">
+            <div class="hd-weather" role="group" aria-label="天气演示数据" title="天气演示数据">
+              <strong>{{ SCREEN_WEATHER.temperature }}</strong>
+              <span>{{ SCREEN_WEATHER.text }} · {{ SCREEN_WEATHER.wind }}</span>
+            </div>
+            <h1>工程建设智慧管控一体化平台</h1>
+            <div class="hd-clock"><strong>{{ clock }}</strong><span>{{ today }}<br>北京时间</span></div>
+          </header>
+        </template>
 
         <div class="hd-bottom-nav" role="tablist" aria-label="态势大屏切页">
           <img :src="situationTabs" alt="" draggable="false">
@@ -313,25 +311,47 @@ onBeforeUnmount(() => {
 
         <section v-show="activeSection === 'safety'" id="hd-view-safety" class="hd-dashboard"
           role="tabpanel" aria-labelledby="hd-tab-safety">
-          <div class="hd-summary" aria-label="指挥部重点指标">
-            <button v-for="metric in totals" :key="metric.label" type="button" class="hd-summary-card"
-              :class="'is-' + metric.tone" @click="openDetail(metric.kind, metric.view, '', metric.filter)">
-              <span>{{ metric.label }}</span><strong>{{ metric.count }}<small>{{ metric.unit }}</small></strong>
-            </button>
-          </div>
-
-          <div class="hd-map" aria-label="机场航拍和项目示意点位">
+          <div ref="safetyMap" class="hd-map" aria-label="机场航拍和项目示意点位">
             <article v-for="(point, index) in spotlight" :key="point.id" class="hd-map-point"
               :class="{ 'is-active': activePin?.id === point.id, 'is-right': pinSlots[index].x > 53 }"
+              :data-tone="point.tone"
               :style="{ left: pinSlots[index].x + '%', top: pinSlots[index].y + '%' }">
               <button type="button" class="hd-pin" :aria-label="'定位' + point.name" :aria-pressed="activePin?.id === point.id"
-                @click="focusIndex = index"><i></i></button>
-              <div v-if="activePin?.id === point.id" class="hd-point-card" :data-tone="pointTone(point)">
-                <button type="button" class="hd-point-title" @click="openPin(point)"><span>{{ point.name }}</span></button>
-                <button v-for="metric in point.metrics" :key="metric.label" type="button" class="hd-point-row"
-                  :class="'is-' + metric.tone" @click="openPin(point, metric)">
-                  <span>{{ metric.label }}</span><b>{{ metric.count }} {{ metric.unit }}</b>
+                @click="selectSafetyPoint(index)"><i></i></button>
+              <div v-if="activePin?.id === point.id" class="hd-point-card hd-safety-point-card" :data-tone="point.tone">
+                <button type="button" class="hd-point-title" :title="point.name"
+                  :aria-label="'查看' + point.name + '的主要风险'"
+                  @click="point.counts.openMajorHazards
+                    ? openDetail('majorHazards', 'open', point.id)
+                    : openDetail('inspection', 'overdue', point.id)">
+                  <span>{{ point.name }}</span>
                 </button>
+                <button type="button" class="hd-point-row" :class="{ 'is-amber': point.counts.inspection }"
+                  @click="openDetail('inspection', 'overdue', point.id)">
+                  <span>巡检逾期未完成</span><b>{{ point.counts.inspection ?? 0 }} 项</b><ArrowRight aria-hidden="true" />
+                </button>
+                <div class="hd-point-row hd-safety-point-split">
+                  <button type="button" :class="{ 'is-amber': point.counts.hazards }"
+                    @click="openDetail('hazards', 'rectificationOverdue', point.id)">
+                    <span>隐患整改逾期</span><b>{{ point.counts.hazards ?? 0 }} 条</b><ArrowRight aria-hidden="true" />
+                  </button>
+                  <button type="button" :class="{ 'is-red': point.counts.openMajorHazards }"
+                    @click="openDetail('majorHazards', 'open', point.id)">
+                    <span>重大隐患未闭环</span><b>{{ point.counts.openMajorHazards ?? 0 }} 条</b><ArrowRight aria-hidden="true" />
+                  </button>
+                </div>
+                <button type="button" class="hd-point-row" @click="openDetail('work', 'danger', point.id)">
+                  <span>当日危险作业</span><b>{{ point.counts.work ?? 0 }} 条</b><ArrowRight aria-hidden="true" />
+                </button>
+                <div class="hd-point-row hd-safety-point-split">
+                  <button type="button" @click="openDetail('major', 'active', point.id)">
+                    <span>在施危大</span><b>{{ point.counts.activeMajor ?? 0 }} 项</b><ArrowRight aria-hidden="true" />
+                  </button>
+                  <button type="button" :class="{ 'is-amber': point.counts.superMajor }"
+                    @click="openDetail('major', 'superMajor', point.id)">
+                    <span>其中超危</span><b>{{ point.counts.superMajor ?? 0 }} 项</b><ArrowRight aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             </article>
             <div v-if="!spotlight.length" class="hd-map-empty"><Aim />当前暂无重点事项</div>
@@ -346,7 +366,7 @@ onBeforeUnmount(() => {
                   @click="openDetail('assessment', '', row.id)">
                   <span class="hd-podium-medal" aria-hidden="true">{{ rankLabel(row) }}</span>
                   <b>{{ row.name }}</b>
-                  <strong>{{ row.points.toFixed(1) }}<small>分</small></strong>
+                  <strong><DashboardMetricValue :value="row.points.toFixed(1)" /><small>分</small></strong>
                 </button>
               </div>
               <div v-if="assessmentOthers.length" ref="rankViewport" class="hd-safety-rank hd-striped-table-frame" role="region" tabindex="0" aria-label="安全考核排名滚动列表">
@@ -366,16 +386,27 @@ onBeforeUnmount(() => {
 
             <SafetyPanel title="巡检执行" class="hd-inspection-panel" @details="openDetail('inspection')">
               <div class="hd-stat-grid hd-stat-grid-three">
-                <div class="hd-stat">
-                  <span>本月巡检任务总数</span><strong>{{ inspection.generated.length }}<small>项</small></strong>
+                <div class="hd-stat hd-stat-with-icon">
+                  <span class="hd-stat-icon" aria-hidden="true"><List /></span>
+                  <div class="hd-stat-copy">
+                    <span>本月巡检任务总数</span>
+                    <strong><DashboardMetricValue :value="inspection.generated.length" /><small>项</small></strong>
+                  </div>
                 </div>
-                <div class="hd-stat is-amber">
-                  <span>逾期未完成</span><strong>{{ inspection.overdue.length }}<small>项</small></strong>
+                <div class="hd-stat hd-stat-with-icon is-amber">
+                  <span class="hd-stat-icon" aria-hidden="true"><Timer /></span>
+                  <div class="hd-stat-copy">
+                    <span>逾期未完成</span>
+                    <strong><DashboardMetricValue :value="inspection.overdue.length" /><small>项</small></strong>
+                  </div>
                 </div>
-                <div class="hd-stat">
-                  <span>本月完成率</span>
-                  <strong>{{ percent(inspection.month.executed, inspection.month.planned) }}</strong>
-                  <em>{{ inspection.month.executed }}/{{ inspection.month.planned }} 项</em>
+                <div class="hd-stat hd-stat-with-icon">
+                  <span class="hd-stat-icon" aria-hidden="true"><CircleCheck /></span>
+                  <div class="hd-stat-copy">
+                    <span>本月完成率</span>
+                    <strong><DashboardMetricValue :value="percent(inspection.month.executed, inspection.month.planned)" /></strong>
+                    <em>{{ inspection.month.executed }}/{{ inspection.month.planned }} 项</em>
+                  </div>
                 </div>
               </div>
               <div class="hd-chart-caption"><b>逾期巡检项目 TOP 5</b></div>
@@ -383,16 +414,17 @@ onBeforeUnmount(() => {
                 @select="row => openDetail('inspection', '', row.id)" />
             </SafetyPanel>
 
-            <SafetyPanel title="巡检隐患闭环" @details="openDetail('hazards')">
+            <SafetyPanel title="巡检隐患闭环" class="hd-closure-panel" @details="openDetail('hazards')">
               <div class="hd-closure-summary">
-                <button class="hd-stat is-amber" type="button" @click="openDetail('hazards')">
-                  <span>整改及验收逾期</span><strong>{{ hazards.overdue.length }}<small>条</small></strong>
+                <button class="hd-stat is-amber" type="button" @click="openDetail('hazards', 'rectificationOverdue')">
+                  <span>隐患整改逾期</span><strong><DashboardMetricValue :value="hazards.overdue.length" /><small>条</small></strong>
                 </button>
               </div>
               <div class="hd-ring-row">
                 <button v-chart-tip="closureTip" class="hd-ring" type="button" :style="{ '--ring-fill': hazards.fill }"
                   aria-label="查看本月下发整改单" @click="openDetail('hazards')">
-                  <span><strong>{{ hazards.issued.length }}</strong><small>本月下发</small></span>
+                  <DashboardRingGlint v-if="hazards.issued.length" />
+                  <span><strong><DashboardMetricValue :value="hazards.issued.length" /></strong><small>本月下发</small></span>
                 </button>
                 <div class="hd-legend">
                   <button v-for="state in hazards.byState" :key="state.label"
@@ -407,60 +439,41 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="hd-column hd-column-right">
-            <SafetyPanel title="本月新增隐患分类" class="hd-metrics-panel hd-hazard-category-panel" @details="openDetail('hazardCategories')">
+            <SafetyPanel title="本月隐患等级与类别分布" class="hd-metrics-panel hd-hazard-category-panel" @details="openDetail('hazardCategories')">
               <div class="hd-metric-cards" aria-label="本月各等级整改单数量">
-                <button v-for="level in hazardGradeCards" :key="level.label" type="button" class="hd-stat hd-metric-card"
-                  :style="{ '--hd-metric-color': level.color }" :title="level.label"
-                  @click="openDetail('hazardCategories', '', '', level.label)">
-                  <span>{{ gradeLabels[level.label[0]] }}</span>
-                  <strong>{{ level.total }}<small>张</small></strong>
-                </button>
+                <SafetyHazardGradeCard v-for="level in hazardGradeCards" :key="level.filter"
+                  :tone="level.tone" :label="level.label" :total="level.total" :title="level.filter"
+                  @click="openDetail('hazardCategories', '', '', level.filter)" />
               </div>
-              <div v-if="hazardChart.groups.length" class="hd-hazard-chart">
-                <div class="hd-hazard-axis" aria-hidden="true">
-                  <span v-for="tick in hazardTicks" :key="tick">{{ tick }}</span>
-                </div>
-                <div ref="hazardCategoryViewport" class="hd-hazard-column-viewport" role="region" tabindex="0"
-                  aria-label="新增隐患分类堆叠柱状图">
-                  <div v-for="row in hazardColumns" :key="row.id" v-chart-tip="row.tooltip" class="hd-hazard-column">
-                    <div class="hd-hazard-plot">
-                      <div class="hd-hazard-stack" :style="{ height: row.total / hazardAxisMax * 100 + '%', '--hd-cap-color': row.segments.at(-1)?.color }">
-                        <span class="hd-hazard-stack-total">{{ row.total }}</span>
-                        <button v-for="segment in row.segments" :key="segment.label" type="button"
-                          class="hd-hazard-segment" :style="{ '--hd-series': segment.color, flexGrow: segment.value }"
-                          :aria-label="row.label + ' · ' + segment.label + ' · ' + segment.value + ' 张'"
-                          @click="openDetail('hazardCategories', '', '', '', row.id)">
-                        </button>
-                      </div>
-                    </div>
-                    <button type="button" class="hd-hazard-column-label"
-                      @click="openDetail('hazardCategories', '', '', '', row.id)">{{ row.label }}</button>
-                  </div>
-                </div>
-              </div>
-              <div v-else class="hd-chart-empty">本月暂无新增隐患</div>
+              <DashboardDistributionRing label="本月新增" unit="张" :items="hazardCategoryDistribution"
+                wide empty-text="本月暂无新增隐患"
+                @select="item => openDetail('hazardCategories', '', '', '', item?.id)" />
             </SafetyPanel>
 
-            <SafetyPanel title="各项目当日危险作业" class="hd-work-panel" @details="openDetail('work', 'danger')">
-              <div v-if="workLegend.length" class="hd-chart-legend" aria-label="作业类型">
+            <SafetyPanel title="各项目当日危险作业" @details="openDetail('work', 'danger')">
+              <div v-if="workLegend.length" class="hd-chart-legend hd-stack-legend" aria-label="作业类型">
                 <span v-for="item in workLegend" :key="item.label"><i :style="{ '--hd-series': item.color }"></i>{{ item.label.replace(/作业$/, '') }}</span>
               </div>
-              <SafetyBarChart ref="workChartRef" :rows="workChart" unit="条" segment-labels tabindex="0" aria-label="当日危险作业项目滚动列表"
+              <SafetyBarChart ref="workChartRef" :rows="workChart" unit="条" segment-labels total-label="作业合计"
+                tabindex="0" aria-label="当日危险作业项目滚动列表"
                 empty-text="今日暂无危险作业填报"
                 @select="(row, segment) => openDetail('work', 'danger', row.id, segment?.label)" />
             </SafetyPanel>
 
             <SafetyPanel title="危大工程管控" class="hd-metrics-panel" @details="openDetail('major')">
               <div class="hd-metric-cards" aria-label="危大工程管控汇总">
-                <button v-for="metric in majorMetrics" :key="metric.key" type="button" class="hd-stat hd-metric-card"
+                <button v-for="metric in majorMetrics" :key="metric.key" type="button" class="hd-stat hd-metric-card hd-stat-with-icon"
                   :style="{ '--hd-metric-color': metric.color }"
                   @click="openDetail('major')">
-                  <span>{{ metric.label }}</span>
-                  <strong>{{ major[metric.key].length }}<small>{{ metric.unit }}</small></strong>
+                  <span class="hd-stat-icon" aria-hidden="true"><component :is="metric.icon" /></span>
+                  <span class="hd-stat-copy">
+                    <span>{{ metric.label }}</span>
+                    <strong><DashboardMetricValue :value="major[metric.key].length" /><small>{{ metric.unit }}</small></strong>
+                  </span>
                 </button>
               </div>
-              <div v-if="major.projects.length" class="hd-striped-table-frame hd-major-table-frame" role="region"
-                :tabindex="major.projects.length > 6 ? 0 : undefined" aria-label="危大工程项目列表">
+              <div v-if="major.projects.length" ref="majorViewport" class="hd-striped-table-frame hd-major-table-frame"
+                role="region" tabindex="0" aria-label="危大工程项目列表">
                 <table class="hd-striped-table hd-major-table" aria-label="各项目危大工程管控明细">
                   <thead><tr>
                     <th scope="col" class="hd-table-name">项目</th>
@@ -487,14 +500,8 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <section v-for="section in developmentSections" v-show="activeSection === section.key"
-          :id="'hd-view-' + section.key" :key="section.key" class="hd-development"
-          role="tabpanel" :aria-labelledby="'hd-tab-' + section.key" tabindex="0">
-          <div class="hd-development-card">
-            <h2>{{ section.label }}</h2>
-            <p>正在开发中</p>
-          </div>
-        </section>
+        <ProjectElementsDashboard v-if="hasOpenedProject" v-show="activeSection === 'project'"
+          :active="activeSection === 'project'" :today="today" :pin-slots="pinSlots" @hide-tooltip="hideChartTooltip" />
       </div>
     </div>
     <div v-if="chartTooltip" id="hd-chart-tooltip" ref="chartTooltipElement" class="hd-chart-tooltip" role="tooltip">

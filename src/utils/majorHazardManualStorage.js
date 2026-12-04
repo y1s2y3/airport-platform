@@ -928,6 +928,11 @@ export function removeLedger(projectId, ledger) {
   writeProject(projectId, data)
 }
 
+export function getConstructionPartStatus(part) {
+  if (part.process?.acceptance?.status === '已完成' && part.process?.acceptance?.result === '合格') return '完工'
+  return part.startDate ? '在施' : '未开工'
+}
+
 export function getLedgerStatus(ledger) {
   const parts = ledger.parts || []
   if (!parts.length) return '未开工'

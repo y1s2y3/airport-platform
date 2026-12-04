@@ -1,5 +1,8 @@
 <script setup>
-defineProps({ title: { type: String, required: true } })
+defineProps({
+  title: { type: String, required: true },
+  showDetails: { type: Boolean, default: true },
+})
 defineEmits(['details'])
 </script>
 
@@ -9,7 +12,7 @@ defineEmits(['details'])
       <h2>{{ title }}</h2>
       <div class="hd-panel-actions">
         <span v-if="$slots.meta" class="hd-panel-meta"><slot name="meta" /></span>
-        <button type="button" class="hd-view" :aria-label="'查看' + title" @click="$emit('details')">查看</button>
+        <button v-if="showDetails" type="button" class="hd-view" :aria-label="'查看' + title" @click="$emit('details')">查看</button>
       </div>
     </header>
     <div class="hd-panel-body"><slot /></div>

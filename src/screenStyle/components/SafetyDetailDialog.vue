@@ -4,11 +4,13 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { DEMO_ASSESSMENT } from '../mock/dashboardDemo.js'
 import { ArrowDown, ArrowLeft, ArrowUp, Close } from '@element-plus/icons-vue'
+import MajorHazardDetail from './MajorHazardDetail.vue'
 import SafetyPager from './SafetyPager.vue'
 import {
   assessmentPeriods, assessmentPoints, displayTime, getAssessmentPreview, getGeneratedInspectionTasks, getHazardCategoryGroups,
   getMajorOverview, getNewHazards, getOpenMajorHazards, getSamplingRowsInRange, getWorkRows,
-  groupProjects, hazardStates, percent,
+  groupProjects, hazardStates, isHazardRectificationOverdue, isInspectionTaskOverdue, percent,
+  remainingHazardCategories, topHazardCategoryCount,
 } from '../dashboardData.js'
 
 const props = defineProps({
@@ -23,7 +25,7 @@ const panels = {
   hazards: { title: '巡检隐患闭环', source: '巡检管理 · 隐患清单', tabs: {} },
   majorHazards: { title: '重大隐患未闭环', source: '巡检管理 · 隐患清单', tabs: { open: 'Ⅰ级未闭环整改单' } },
   sampling: { title: '抽检与全面复查', source: '隐患清单汇总 · 隐患问题清单汇总 / 抽检任务 / 施工隐患复查', tabs: { coverage: '指挥部抽查', results: '监理抽检', review: '施工全面复查' } },
-  hazardCategories: { title: '本月新增隐患分类', source: '巡检管理 · 隐患清单及隐患类别配置', tabs: {} },
+  hazardCategories: { title: '本月隐患等级与类别分布', source: '巡检管理 · 隐患清单及隐患类别配置', tabs: {} },
   work: { title: '各项目当日危险作业', source: '施工作业申报 · 每日施工作业', tabs: { danger: '危险作业' } },
   major: { title: '危大工程管控', summary: '危大工程', source: '危大工程管理 · 危大清单 / 危大工程日历', tabs: {} },
   assessment: { title: '安全考核排名', source: '考核评分 · 安全管理、巡检管理 / 扣分明细', tabs: {} },
@@ -50,7 +52,9 @@ const samplingRange = computed(() => {
 const projectId = ref(props.request.projectId || '')
 const keyword = ref('')
 const hazardCategory = ref(props.request.category || '')
-const inspectionScope = ref('month')
+const inspectionScope = ref(props.request.kind === 'inspection' && props.request.view === 'overdue' ? 'all' : 'month')
+const rectificationOverdue = props.request.kind === 'hazards' && props.request.view === 'rectificationOverdue'
+const hazardScope = ref(rectificationOverdue ? 'all' : 'month')
 const inspectionScopes = [
   { value: 'month', label: '本月', summary: '本月巡检任务' },
   { value: 'year', label: '本年', summary: '本年巡检任务' },
@@ -92,7 +96,7 @@ function view(rows, summaryColumns, detailColumns, summarize, describe, filters 
 
 // 巡检任务逾期：任务未完成且当前日期已超过任务截止日期；已完成的任务不计入逾期。
 function isTaskOverdue(row) {
-  return Boolean(row.deadline && row.deadline < props.today && !row.completed)
+  return isInspectionTaskOverdue(row, props.today)
 }
 
 function inspectionView() {
@@ -113,6 +117,7 @@ function inspectionView() {
 
 function hazardView() {
   const rows = props.data.hazards.filter(row => {
+    if (rectificationOverdue && !projectId.value && !isHazardRectificationOverdue(row)) return false
     if (hazardScope.value === 'all') return true
     const start = hazardScope.value === 'year' ? props.today.slice(0, 4) + '-01-01' : props.today.slice(0, 7) + '-01'
     return row.issued >= start && row.issued <= props.today
@@ -129,7 +134,11 @@ function hazardView() {
 }
 
 function hazardCategoryView() {
-  const rows = newHazards.value.filter(row => !hazardCategory.value || row.hazardCategory === hazardCategory.value)
+  const category = hazardCategory.value
+  const included = new Set(category === remainingHazardCategories
+    ? hazardCategories.value.groups.slice(topHazardCategoryCount).map(group => group.id)
+    : [category])
+  const rows = category ? newHazards.value.filter(row => included.has(row.hazardCategory)) : newHazards.value
   return view(rows, '项目|本月新增|隐患类别及数量',
     '整改单号|巡检分类|隐患类别|隐患等级|隐患内容|登记日期|当前状态',
     group => [group.name, group.rows.length,
@@ -253,7 +262,9 @@ const groups = computed(() => {
     })
 })
 const selected = computed(() => groups.value.find(group => group.id === projectId.value))
-const selectedName = computed(() => selected.value?.name || props.data.projects.get(projectId.value)?.label || '项目明细')
+const selectedName = computed(() => selected.value?.name || props.data.projects.get(projectId.value)?.label
+  || props.data.rawWork.find(row => props.data.workProjectIds.get(row.id) === projectId.value)?.projectName
+  || '项目明细')
 const detailRows = computed(() => (selected.value?.rows || []).map(row => ({
   id: row.id, data: currentView.value.describe(row), entries: row.entries, parent: tab.value === 'review' ? row.parent : '',
 })))
@@ -284,7 +295,10 @@ const isMajor = computed(() => props.request.kind === 'major')
 const majorId = ref('')
 const projectMajors = computed(() => selected.value?.rows || [])
 const selectedMajor = computed(() => projectMajors.value.find(row => row.id === majorId.value))
-const majorFilters = reactive({ keyword: '', category: '', dateFrom: '', dateTo: '' })
+const majorFilters = reactive({
+  keyword: '', category: '', dateFrom: '', dateTo: '',
+  superMajor: props.request.kind === 'major' && props.request.view === 'superMajor' ? 'yes' : '',
+})
 const majorCategoryOptions = computed(() => [...new Set(projectMajors.value.map(row => row.category).filter(Boolean))])
 const majorLedgerColumns = columns('危大工程类别|危大工程名称|施工部位|计划时间|施工时间|分包单位|施工进度|安全状态|施工情况')
 function majorPartStart(row) {
@@ -306,6 +320,7 @@ const filteredProjectMajors = computed(() => {
       if (!includes(text, majorFilters.keyword)) return false
     }
     if (majorFilters.category && row.category !== majorFilters.category) return false
+    if (majorFilters.superMajor && !row.superMajor) return false
     const start = majorPartStart(row)
     const end = majorPartEnd(row) || start
     if (majorFilters.dateFrom && (!end || end < majorFilters.dateFrom)) return false
@@ -331,47 +346,11 @@ watch(projectId, () => {
 watch(majorFilters, () => { majorPage.value = 1 })
 watch(majorPageSize, () => { majorPage.value = 1 })
 watch(majorPages, (pages) => { if (majorPage.value > pages) majorPage.value = pages })
-const majorProcessTabs = [
-  { key: 'scheme', label: '专项施工方案', columns: [['schemeCode', '方案编号'], ['schemeName', '方案名称'], ['preparedBy', '编制人'], ['preparedAt', '编制日期']] },
-  { key: 'schemeDisclosure', label: '方案交底', columns: [['schemeName', '方案名称'], ['receiver', '接受人'], ['discloser', '交底人员'], ['disclosureDate', '交底时间'], ['disclosureRemark', '交底备注']] },
-  { key: 'safetyDisclosure', label: '安全技术交底', columns: [['title', '标题'], ['disclosureDate', '交底时间'], ['siteManager', '交底人员'], ['disclosureLocation', '交底地点'], ['receivingSubcontractor', '接受分包单位'], ['workTeam', '接受班组'], ['receiver', '接受人'], ['disclosureContent', '交底内容']] },
-  { key: 'workerRegistration', label: '作业人员登记', columns: [['workerName', '姓名'], ['phone', '手机号'], ['employer', '参建单位'], ['jobType', '工种/职务'], ['workerType', '工人类型'], ['certificateNo', '资格证号'], ['certificateExpiry', '证书有效期']] },
-  { key: 'conditionAcceptance', label: '施工条件验收', columns: [['acceptanceResult', '验收结果'], ['acceptanceDate', '验收时间'], ['acceptanceDescription', '验收描述']] },
-  { key: 'progress', label: '施工进度', columns: [['recordDate', '记录日期'], ['executionRate', '执行率'], ['progressDescription', '进度描述']] },
-  { key: 'patrol', label: '现场巡视', columns: [['inspectionTaskNo', '巡检单编号'], ['executor', '执行人'], ['hazardCount', '隐患数'], ['inspectionDate', '巡检日期']] },
-  { key: 'acceptance', label: '危大工程验收', columns: [['acceptanceResult', '验收结果'], ['acceptanceDate', '验收时间'], ['acceptanceDescription', '验收描述']] },
-  { key: 'controlPoints', label: '管控要点', columns: [['content', '管控要点'], ['date', '记录日期']] },
-]
-const majorProcessTab = ref('scheme')
-const majorProcessRows = computed(() => selectedMajor.value?.processTabs?.[majorProcessTab.value] || [])
-const currentProcessColumns = computed(() => majorProcessTabs.find(tab => tab.key === majorProcessTab.value)?.columns || [])
-watch(majorId, () => { majorProcessTab.value = 'scheme' })
-const majorDetailFields = computed(() => {
-  const row = selectedMajor.value
-  if (!row) return []
-  const project = props.data.projects.get(row.projectId)
-  return [
-    { label: '危大工程名称', value: row.name },
-    { label: '危大工程类别', value: row.category },
-    { label: '是否超危', value: row.superMajor ? '超危工程' : '否' },
-    { label: '项目名称', value: project?.label || selectedName.value },
-    { label: '施工部位', value: majorPartNames(row) },
-    { label: '计划时间', value: (row.plannedStart || '—') + ' 至 ' + (row.plannedEnd || '—') },
-    { label: '施工时间', value: (majorPartStart(row) || '—') + ' 至 ' + (majorPartEnd(row) || '—') },
-    { label: '分包单位', value: row.subcontractor || '—' },
-    { label: '责任人', value: row.responsible || '—' },
-    { label: '施工进度', value: (row.progress ?? 0) + '%' },
-    { label: '安全状态', value: (row.controlImplemented ?? 0) + '/' + (row.controlTotal ?? 0) + ' 管控要点' },
-    { label: '施工情况', value: row.workState || '在施', tone: row.workState === '预警' ? 'pending' : 'done' },
-  ]
-})
-
 // 巡检执行三层下钻：项目台账 → 单项目任务台账（分页、筛选）→ 任务详情。
 const isInspection = computed(() => props.request.kind === 'inspection')
 const isHazards = computed(() => props.request.kind === 'hazards')
 const isHazardLedger = computed(() => props.request.kind === 'hazards' || props.request.kind === 'hazardCategories')
 const isWork = computed(() => props.request.kind === 'work')
-const hazardScope = ref('month')
 const hazardScopes = [
   { value: 'month', label: '本月', summary: '本月隐患整改单' },
   { value: 'year', label: '本年', summary: '本年隐患整改单' },
@@ -405,7 +384,8 @@ watch(activeCheckTab, () => { activeCheckGroup.value = checkTabGroups.value[0]?.
 const taskFiltersExpanded = ref(true)
 const taskFilters = reactive({
   keyword: '', category: '', type: '', executor: '',
-  dateFrom: '', dateTo: '', status: '', result: '', overdue: '',
+  dateFrom: '', dateTo: '', status: '', result: '',
+  overdue: props.request.kind === 'inspection' && props.request.view === 'overdue' ? '是' : '',
 })
 const taskCategoryOptions = computed(() => [...new Set(projectTasks.value.map(row => row.categories).filter(Boolean))])
 const taskTypeOptions = computed(() => [...new Set(projectTasks.value.map(row => row.inspectionType || '值班检查'))])
@@ -468,7 +448,8 @@ function resetTaskFilters() {
   for (const key of Object.keys(taskFilters)) taskFilters[key] = ''
 }
 // 巡检隐患闭环三层下钻：项目台账 → 单项目整改单台账 → 整改单详情。
-const hazardSummary = computed(() => hazardScopes.find(item => item.value === hazardScope.value)?.summary)
+const hazardSummary = computed(() => rectificationOverdue ? '隐患整改逾期'
+  : hazardScopes.find(item => item.value === hazardScope.value)?.summary)
 const projectHazards = computed(() => selected.value?.rows || [])
 const selectedHazard = computed(() => projectHazards.value.find(row => row.id === hazardId.value))
 const hazardLedgerColumns = columns('整改单编号|巡检分类|隐患类别|隐患等级|当前节点|整改人|复查人|整改单下发日期|整改截止日期|是否逾期|状态')
@@ -495,9 +476,10 @@ const hazardDetailFields = computed(() => {
 })
 // 整改单台账筛选与分页
 const hazardFiltersExpanded = ref(true)
+const rectificationPreset = rectificationOverdue ? { status: '待整改', overdue: '是' } : {}
 const hazardFilters = reactive({
   keyword: '', category: '', level: '', node: '', status: '',
-  rectifier: '', reviewer: '', dateFrom: '', dateTo: '', overdue: '',
+  rectifier: '', reviewer: '', dateFrom: '', dateTo: '', overdue: '', ...rectificationPreset,
 })
 const hazardPage = ref(1)
 const hazardPageSize = ref(10)
@@ -540,6 +522,7 @@ watch([projectId, hazardScope], () => {
   hazardId.value = ''
   hazardPage.value = 1
   resetHazardFilters()
+  Object.assign(hazardFilters, rectificationPreset)
 })
 watch(hazardFilters, () => { hazardPage.value = 1 })
 watch(hazardPageSize, () => { hazardPage.value = 1 })
@@ -660,6 +643,7 @@ function handleBackdrop(event) {
           </select>
           <select v-if="isHazardCategory && !projectId && hazardCategories.groups.length" v-model="hazardCategory" aria-label="隐患类别">
             <option value="">全部类别</option>
+            <option :value="remainingHazardCategories">其他（前五类以外）</option>
             <option v-for="item in hazardCategories.groups" :key="item.id" :value="item.id">{{ item.label }}</option>
           </select>
           <select v-if="currentView.filters.length && !(isHazardCategory && projectId)" v-model="filter" :aria-label="isHazardCategory ? '隐患等级' : '筛选明细'">
@@ -862,49 +846,7 @@ function handleBackdrop(event) {
             </div>
           </div>
         </template>
-        <template v-else-if="isMajor && majorId && selectedMajor">
-          <div class="hd-task-detail">
-            <dl class="hd-task-fields">
-              <div v-for="field in majorDetailFields" :key="field.label">
-                <dt>{{ field.label }}</dt>
-                <dd :class="field.tone ? 'is-' + field.tone : ''">{{ field.value || '—' }}</dd>
-              </div>
-            </dl>
-            <div class="hd-task-result">
-              <div class="hd-section-title">施工部位</div>
-              <table class="hd-parts-table">
-                <thead><tr><th>施工部位</th><th>计划完工</th><th>施工时间</th><th>进度</th><th>验收状态</th><th>是否逾期</th></tr></thead>
-                <tbody>
-                  <tr v-for="part in selectedMajor.parts || []" :key="part.id">
-                    <td>{{ part.name }}</td>
-                    <td>{{ part.due || part.plannedEnd || '—' }}</td>
-                    <td>{{ (part.actualStart || part.plannedStart || '—') + ' 至 ' + (part.actualEnd || part.plannedEnd || '—') }}</td>
-                    <td>{{ (part.progress ?? 0) + '%' }}</td>
-                    <td>{{ part.acceptance || '待验收' }}</td>
-                    <td class="hd-overdue-cell" :class="{ 'is-overdue': part.overdue }">{{ part.overdue ? '是' : '否' }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div class="hd-task-result">
-              <div class="hd-section-title">过程管控</div>
-              <div class="hd-process-tabs" role="tablist" aria-label="危大工程过程管控阶段">
-                <button v-for="processTab in majorProcessTabs" :key="processTab.key" type="button" role="tab"
-                  :aria-selected="majorProcessTab === processTab.key" :class="{ 'is-active': majorProcessTab === processTab.key }"
-                  @click="majorProcessTab = processTab.key">{{ processTab.label }}</button>
-              </div>
-              <table v-if="majorProcessRows.length" class="hd-parts-table">
-                <thead><tr><th v-for="column in currentProcessColumns" :key="column[0]">{{ column[1] }}</th></tr></thead>
-                <tbody>
-                  <tr v-for="(record, index) in majorProcessRows" :key="index">
-                    <td v-for="column in currentProcessColumns" :key="column[0]">{{ record[column[0]] ?? '—' }}</td>
-                  </tr>
-                </tbody>
-              </table>
-              <div v-else class="hd-process-empty">暂无记录</div>
-            </div>
-          </div>
-        </template>
+        <MajorHazardDetail v-else-if="isMajor && majorId && selectedMajor" :key="selectedMajor.id" :engineering="selectedMajor" />
         <template v-else>
           <div v-if="isInspection && projectId" class="hd-filters hd-task-filters" aria-label="任务台账筛选">
             <div class="hd-task-filter-row">
@@ -999,6 +941,10 @@ function handleBackdrop(event) {
               <select v-model="majorFilters.category" aria-label="危大工程类别">
                 <option value="">危大工程类别</option>
                 <option v-for="item in majorCategoryOptions" :key="item" :value="item">{{ item }}</option>
+              </select>
+              <select v-model="majorFilters.superMajor" aria-label="超危范围">
+                <option value="">全部在施危大工程</option>
+                <option value="yes">仅超危工程</option>
               </select>
               <span class="hd-task-date-range">
                 <span>施工时间</span>

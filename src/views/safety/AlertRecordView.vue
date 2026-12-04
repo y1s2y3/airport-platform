@@ -5,6 +5,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useLaborProjectScope } from '../../composables/useCurrentProject'
 import { projectTree } from '../../mock/laborRealName.js'
 import { machineAlerts, disposeMachineAlert } from '../../mock/machineAlert.js'
+import { formatMachineAlertComparison, formatMachineAlertMetric, formatMachineAlertValue } from '../../utils/machineAlertReading.js'
 import AttachmentUpload from '../../components/common/AttachmentUpload.vue'
 import AlertRuleConfigDialog from '../../components/alert/AlertRuleConfigDialog.vue'
 
@@ -19,13 +20,19 @@ function handleTreeNodeClick(data) {
 
 const alertData = machineAlerts
 
-const filterForm = reactive({ keyword: '', status: '', alertType: '', level: '' })
+const filterForm = reactive({ keyword: '', alertType: '', level: '' })
 const detailVisible = ref(false)
 const currentAlert = ref(null)
 
 function viewDetail(row) {
   currentAlert.value = row
   detailVisible.value = true
+}
+
+function levelTagType(level) {
+  if (level === '重大预警') return 'danger'
+  if (level === '较大预警') return 'warning'
+  return 'info'
 }
 
 const confirmDialogVisible = ref(false)
@@ -85,7 +92,6 @@ const filteredData = computed(() => {
   let list = alertData.value
   if (isHqSelected.value && localProjectId.value) list = list.filter(d => d.project_id === localProjectId.value)
   return list.filter(d => {
-    if (filterForm.status && d.status !== filterForm.status) return false
     if (filterForm.alertType && d.alertType !== filterForm.alertType) return false
     if (filterForm.level && d.level !== filterForm.level) return false
     if (filterForm.keyword) {
@@ -144,25 +150,27 @@ function openRuleConfig() { ruleDialogVisible.value = true }
           <el-select v-model="filterForm.level" placeholder="预警等级" clearable style="width:90px" aria-label="预警等级">
             <el-option label="重大预警" value="重大预警" /><el-option label="较大预警" value="较大预警" /><el-option label="一般预警" value="一般预警" />
           </el-select>
-          <el-select v-model="filterForm.status" placeholder="预警状态" clearable style="width:100px" aria-label="预警状态">
-            <el-option label="未处置" value="未处置" /><el-option label="已处置" value="已处置" />
-          </el-select>
           <el-button @click="handleReset">重置</el-button>
         </div>
         <el-table :data="pagedData" stripe border style="width:100%" class="data-table">
-          <el-table-column type="index" label="序号" width="55" align="center" />
-          <el-table-column prop="alertType" label="预警类型"  align="center" />
-          <el-table-column prop="deviceName" label="设备名称" min- />
-          <el-table-column prop="content" label="预警内容" min- show-overflow-tooltip />
-          <el-table-column prop="region" label="预警区域"  align="center" />
-          <el-table-column prop="level" label="预警等级"  align="center" />
-          <el-table-column label="预警状态"  align="center">
+          <el-table-column type="index" label="序号" width="55" align="center" :index="(page - 1) * pageSize + 1" />
+          <el-table-column prop="alertType" label="预警类型" min-width="100" show-overflow-tooltip />
+          <el-table-column prop="deviceName" label="设备名称" min-width="145" show-overflow-tooltip />
+          <el-table-column prop="content" label="预警内容" min-width="190" show-overflow-tooltip />
+          <el-table-column prop="region" label="预警区域" min-width="125" show-overflow-tooltip />
+          <el-table-column label="超限指标" min-width="116" show-overflow-tooltip>
+            <template #default="{ row }">{{ formatMachineAlertMetric(row.indicatorName, row.unit) }}</template>
+          </el-table-column>
+          <el-table-column label="当前值/阈值" min-width="120" show-overflow-tooltip>
+            <template #default="{ row }">{{ formatMachineAlertComparison(row.currentValue, row.threshold, row.unit) }}</template>
+          </el-table-column>
+          <el-table-column label="预警等级" width="95">
             <template #default="{ row }">
-              <el-tag :type="row.status === '未处置' ? 'danger' : 'success'" size="small" effect="plain">{{ row.status }}</el-tag>
+              <el-tag :type="levelTagType(row.level)" size="small">{{ row.level }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="alertTime" label="预警时间" min- align="center" />
-          <el-table-column label="操作" width="120" align="center">
+          <el-table-column prop="alertTime" label="预警时间" min-width="155" show-overflow-tooltip />
+          <el-table-column label="操作" :width="isHqSelected ? 65 : 105" align="center" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" size="small" @click="viewDetail(row)">查看</el-button>
               <el-button v-if="!isHqSelected && row.status === '未处置'" link type="primary" size="small" @click="confirmAlert(row)">处置</el-button>
@@ -181,28 +189,29 @@ function openRuleConfig() { ruleDialogVisible.value = true }
     </div>
 
     <!-- 预警详情弹窗 -->
-    <el-dialog v-model="detailVisible" title="预警详情" width="520px" :close-on-click-modal="false">
-      <div v-if="currentAlert" class="alert-detail">
-        <div class="detail-row"><span class="dl">预警类型</span><span class="dv">{{ currentAlert.alertType }}</span></div>
-        <div class="detail-row"><span class="dl">设备名称</span><span class="dv">{{ currentAlert.deviceName }}</span></div>
-        <div class="detail-row"><span class="dl">预警时间</span><span class="dv">{{ currentAlert.alertTime }}</span></div>
-        <div class="detail-row"><span class="dl">预警区域</span><span class="dv">{{ currentAlert.region }}</span></div>
-        <div class="detail-row"><span class="dl">预警内容</span><span class="dv">{{ currentAlert.content }}</span></div>
-        <div class="detail-row"><span class="dl">预警等级</span><span class="dv">{{ currentAlert.level }}</span></div>
-        <div class="detail-row">
-          <span class="dl">预警状态</span>
-          <span class="dv">
-            <el-tag :type="currentAlert.status === '未处置' ? 'danger' : 'success'" size="small" effect="plain">{{ currentAlert.status }}</el-tag>
-          </span>
-        </div>
-        <!-- 已处置：额外显示处理结果、说明、处理人、处理时间 -->
+    <el-dialog v-model="detailVisible" title="预警详情" width="min(760px, 94vw)" :close-on-click-modal="false">
+      <el-descriptions v-if="currentAlert" class="alert-detail" :column="2" :label-width="108" border>
+        <el-descriptions-item label="预警类型">{{ currentAlert.alertType }}</el-descriptions-item>
+        <el-descriptions-item label="设备名称">{{ currentAlert.deviceName }}</el-descriptions-item>
+        <el-descriptions-item label="超限指标">{{ formatMachineAlertMetric(currentAlert.indicatorName, currentAlert.unit) }}</el-descriptions-item>
+        <el-descriptions-item label="当前数值">{{ formatMachineAlertValue(currentAlert.currentValue, currentAlert.unit) }}</el-descriptions-item>
+        <el-descriptions-item label="预警阈值">{{ formatMachineAlertValue(currentAlert.threshold, currentAlert.unit) }}</el-descriptions-item>
+        <el-descriptions-item label="预警时间">{{ currentAlert.alertTime }}</el-descriptions-item>
+        <el-descriptions-item label="预警区域" :span="2">{{ currentAlert.region }}</el-descriptions-item>
+        <el-descriptions-item label="预警内容" :span="2">{{ currentAlert.content }}</el-descriptions-item>
+        <el-descriptions-item label="预警等级">
+          <el-tag :type="levelTagType(currentAlert.level)" size="small">{{ currentAlert.level }}</el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="预警状态">
+          <el-tag :type="currentAlert.status === '未处置' ? 'danger' : 'success'" size="small">{{ currentAlert.status }}</el-tag>
+        </el-descriptions-item>
         <template v-if="currentAlert.status === '已处置'">
-          <div class="detail-row"><span class="dl">处理结果</span><span class="dv">{{ currentAlert.result || '-' }}</span></div>
-          <div class="detail-row"><span class="dl">预警说明</span><span class="dv">{{ currentAlert.remark || '-' }}</span></div>
-          <div class="detail-row"><span class="dl">处理人</span><span class="dv">{{ currentAlert.handler || '-' }}</span></div>
-          <div class="detail-row"><span class="dl">处理时间</span><span class="dv">{{ currentAlert.handleTime || '-' }}</span></div>
+          <el-descriptions-item label="处理结果">{{ currentAlert.result || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="处理人">{{ currentAlert.handler || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="处理时间" :span="2">{{ currentAlert.handleTime || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="预警说明" :span="2">{{ currentAlert.remark || '—' }}</el-descriptions-item>
         </template>
-      </div>
+      </el-descriptions>
       <template #footer><el-button type="primary" @click="detailVisible = false">关闭</el-button></template>
     </el-dialog>
 
@@ -245,7 +254,7 @@ function openRuleConfig() { ruleDialogVisible.value = true }
 .page-title { font-size:18px; font-weight:600; color:#1f2329; margin:0; }
 .total-count { font-size:12px; color:#999; }
 .filter-bar { display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap; align-items:center; }
-.data-table { font-size:13px; }
+.data-table { font-size:13px; --el-table-header-bg-color: #eef0f2; }
 .page-layout { display:flex; gap:0; width:100%; }
 .page-panel { flex:1; min-width:0; }
 .tree-panel { width:220px; flex-shrink:0; margin-right:20px; }
@@ -254,12 +263,8 @@ function openRuleConfig() { ruleDialogVisible.value = true }
 .project-tree :deep(.el-tree-node__content) { height:36px; }
 .project-tree :deep(.el-tree-node.is-current > .el-tree-node__content) { background:#fceef4; color:#8f0045; font-weight:600; }
 
-/* 详情样式 */
-.alert-detail { padding:0 8px; }
-.detail-row { display:flex; padding:10px 0; border-bottom:1px solid #f0f0f0; font-size:14px; }
-.detail-row:last-child { border-bottom:none; }
-.dl { width:90px; color:#666; flex-shrink:0; }
-.dv { flex:1; color:#1f2329; }
+.alert-detail :deep(.el-descriptions__table) { table-layout: fixed; }
+.alert-detail :deep(.el-descriptions__content) { overflow-wrap: anywhere; }
 
 .el-table { width:100% !important; }
 .el-table__header-wrapper table, .el-table__body-wrapper table { table-layout:fixed; width:100% !important; }

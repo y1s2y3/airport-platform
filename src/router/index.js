@@ -16,11 +16,11 @@ const routes = [
     meta: { title: 'COC 调度中心' },
   },
   {
-    /** 指挥部安全态势展厅，沿用原大屏样式路由 */
+    /** 数字大屏，沿用原展厅路由 */
     path: '/screen-style',
     name: 'ScreenStyle',
     component: () => import('../views/ScreenStyleView.vue'),
-    meta: { title: '安全态势展厅' },
+    meta: { title: '数字大屏' },
   },
   {
     path: '/safety-situation-screen-v1',

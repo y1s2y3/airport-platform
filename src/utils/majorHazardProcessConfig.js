@@ -175,6 +175,19 @@ export const RECORD_DETAIL_EXAMPLES = {
   },
 }
 
+export function formatProcessFieldValue(row, column) {
+  const fallback = {
+    schemeName: 'content', preparedAt: 'date', preparedBy: 'responsible',
+    disclosureDate: 'date', discloser: 'responsible', siteManager: 'responsible', workTeam: 'content',
+    workerName: 'responsible', jobType: 'content', entryDate: 'date', acceptanceDate: 'date', acceptanceDescription: 'content',
+    recordDate: 'date', progressDescription: 'content', inspectionDate: 'date', inspectors: 'responsible', inspectionTaskName: 'content',
+    controlPointContent: 'content', checkDate: 'date',
+  }
+  const value = row[column.key] ?? row[fallback[column.key]]
+  if (value === '' || value === undefined || value === null) return '—'
+  return `${Array.isArray(value) ? value.join('、') : value}${column.suffix || ''}`
+}
+
 export function emptyCell(value) {
   if (value === 0) return '0'
   if (value === false) return '否'

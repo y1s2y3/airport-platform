@@ -20,6 +20,7 @@ import {
   getLedgerPatrolRecords,
   getLedgerStartDate,
   getLedgerStatus,
+  getConstructionPartStatus,
   getMajorHazardData,
   getLedgerControlPointChecklist,
   setLedgerControlPointDone,
@@ -33,6 +34,7 @@ import {
   RECORD_DETAIL_EXAMPLES,
   dangerWorkCount,
   emptyCell,
+  formatProcessFieldValue,
 } from '../../utils/majorHazardProcessConfig.js'
 
 const route = useRoute()
@@ -387,10 +389,6 @@ function back() { router.push('/major-hazard/hazard-list') }
 function stateTagType(status) { return status === '完工' ? 'success' : status === '在施' ? 'primary' : 'info' }
 function plannedTime() { return `${form.value?.source?.plannedStart || '—'} 至 ${form.value?.source?.plannedEnd || '—'}` }
 function constructionTime() { return `${getLedgerStartDate(form.value || {}) || '—'} 至 ${getLedgerEndDate(form.value || {}) || '—'}` }
-function partStatus(part) {
-  if (part.process?.acceptance?.status === '已完成' && part.process?.acceptance?.result === '合格') return '完工'
-  return part.startDate ? '在施' : '未开工'
-}
 const PART_LOCK_MESSAGE = '已有过程管控数据，施工部位不可修改或删除；安全管控责任人、开工时间和计划完工时间仍可修改'
 const PART_DELETE_MESSAGE = '已有过程管控数据，不可删除该施工部位'
 const PART_LOCK_HINT = '已有过程管控数据，仅可修改责任人、开工时间和计划完工时间'
@@ -508,18 +506,6 @@ function deriveRecordStatus(key, record) {
 function recordDate(config, record) { return record[config.dateField] || record.date || '' }
 function recordResponsible(config, record) { return record[config.responsibleField] || record.responsible || '' }
 function recordSummary(config, record) { return record[config.summaryField] || record.content || '' }
-function tableValue(row, column) {
-  const fallback = {
-    schemeName: 'content', preparedAt: 'date', preparedBy: 'responsible',
-    disclosureDate: 'date', discloser: 'responsible', siteManager: 'responsible', workTeam: 'content',
-    workerName: 'responsible', jobType: 'content', entryDate: 'date', acceptanceDate: 'date', acceptanceDescription: 'content',
-    recordDate: 'date', progressDescription: 'content', inspectionDate: 'date', inspectors: 'responsible', inspectionTaskName: 'content',
-    controlPointContent: 'content', checkDate: 'date',
-  }
-  const value = row[column.key] ?? row[fallback[column.key]]
-  if (value === '' || value === undefined || value === null) return '—'
-  return `${Array.isArray(value) ? value.join('、') : value}${column.suffix || ''}`
-}
 function generateSchemeCode() {
   const now = new Date()
   const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
@@ -881,7 +867,7 @@ watch([projectId, sourceId, routeMode], load, { immediate: true })
           <el-table-column label="安全管控责任人" width="190"><template #default="{ row }"><span v-if="basicReadonly">{{ row.safetyResponsible || '—' }}</span><el-select v-else v-model="row.safetyResponsible" filterable placeholder="人员姓名（岗位）"><el-option v-for="item in systemUserOptions" :key="item" :label="item" :value="item" /></el-select></template></el-table-column>
           <el-table-column label="开工时间" width="150"><template #default="{ row }"><span v-if="basicReadonly">{{ row.startDate || '—' }}</span><el-date-picker v-else v-model="row.startDate" type="date" value-format="YYYY-MM-DD" style="width:130px" /></template></el-table-column>
           <el-table-column label="计划完工时间" width="150"><template #default="{ row }"><span v-if="basicReadonly">{{ row.plannedEndDate || '—' }}</span><el-date-picker v-else v-model="row.plannedEndDate" type="date" value-format="YYYY-MM-DD" style="width:130px" /></template></el-table-column>
-          <el-table-column label="施工情况" width="100"><template #default="{ row }"><el-tag size="small" :type="stateTagType(partStatus(row))">{{ partStatus(row) }}</el-tag></template></el-table-column>
+          <el-table-column label="施工情况" width="100"><template #default="{ row }"><el-tag size="small" :type="stateTagType(getConstructionPartStatus(row))">{{ getConstructionPartStatus(row) }}</el-tag></template></el-table-column>
           <el-table-column v-if="canEditBasic" label="操作" width="80" fixed="right"><template #default="{ row }"><el-tooltip :content="PART_DELETE_MESSAGE" :disabled="!partLocked(row)"><span><el-button link type="danger" :disabled="partLocked(row)" @click="removePart(row)">删除</el-button></span></el-tooltip></template></el-table-column>
         </el-table>
       </section>
@@ -932,7 +918,7 @@ watch([projectId, sourceId, routeMode], load, { immediate: true })
             <el-table-column prop="date" label="记录日期" width="120" />
             <el-table-column label="显示状态" width="140"><template #default="{ row }"><el-tag size="small" :type="row.displayStatus === 'red' ? 'danger' : 'success'">{{ row.displayStatusText || '—' }}</el-tag></template></el-table-column>
           </template>
-          <template v-else><el-table-column v-for="column in currentConfig.columns" :key="column.key" :label="column.label" :width="column.width" :min-width="column.minWidth" show-overflow-tooltip><template #default="{ row }"><template v-if="column.mask"><span>{{ isRevealed(`${row.id}-${column.key}`) ? (row[column.fullKey] || row[column.key] || '—') : (row[column.key] || '—') }}</span><el-button link type="primary" @click.stop="toggleReveal(`${row.id}-${column.key}`)">{{ isRevealed(`${row.id}-${column.key}`) ? '隐藏' : '查看' }}</el-button></template><span v-else>{{ tableValue(row, column) }}</span></template></el-table-column></template>
+          <template v-else><el-table-column v-for="column in currentConfig.columns" :key="column.key" :label="column.label" :width="column.width" :min-width="column.minWidth" show-overflow-tooltip><template #default="{ row }"><template v-if="column.mask"><span>{{ isRevealed(`${row.id}-${column.key}`) ? (row[column.fullKey] || row[column.key] || '—') : (row[column.key] || '—') }}</span><el-button link type="primary" @click.stop="toggleReveal(`${row.id}-${column.key}`)">{{ isRevealed(`${row.id}-${column.key}`) ? '隐藏' : '查看' }}</el-button></template><span v-else>{{ formatProcessFieldValue(row, column) }}</span></template></el-table-column></template>
           <el-table-column v-if="activeProcessTab === 'progress'" label="危险作业数量" width="120">
             <template #default="{ row }">{{ dangerWorkCount(row) }}</template>
           </el-table-column>

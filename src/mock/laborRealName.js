@@ -250,11 +250,11 @@ function buildPersonnel(project_id, index, tpl, offset = 0) {
   }
 }
 
-function buildProjectPersonnel(project_id, count) {
+function buildProjectPersonnel(project_id, count, offset = 0) {
   const list = []
   for (let i = 0; i < count; i++) {
-    const tpl = personnelTemplates[i % personnelTemplates.length]
-    list.push(buildPersonnel(project_id, i, tpl))
+    const tpl = personnelTemplates[(i + offset) % personnelTemplates.length]
+    list.push(buildPersonnel(project_id, i, tpl, offset))
   }
   return list
 }
@@ -265,6 +265,10 @@ export const personnelByProject = {
   'p-003': buildProjectPersonnel('p-003', 10),
   'p-004': buildProjectPersonnel('p-004', 6),
   'p-005': buildProjectPersonnel('p-005', 5),
+  'p-east-terminal': buildProjectPersonnel('p-east-terminal', 16, 3),
+  'p-phase3': buildProjectPersonnel('p-phase3', 13, 7),
+  'p-east-apron': buildProjectPersonnel('p-east-apron', 9, 11),
+  'p-pump-002': buildProjectPersonnel('p-pump-002', 7, 15),
 }
 
 export const projectTree = [

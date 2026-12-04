@@ -60,6 +60,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  basicOnly: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 function mapOrgTreeSelectNodes(nodes) {
@@ -329,7 +333,7 @@ function openEquipmentRow(row) {
         <col span="12" class="col-grid" />
       </colgroup>
       <tbody>
-        <tr>
+        <tr v-if="!basicOnly">
           <td colspan="12" class="section-row">一、项目基础信息</td>
         </tr>
 
@@ -338,13 +342,15 @@ function openEquipmentRow(row) {
             项目名称<span v-if="!readonly" class="req-star">*</span>
           </td>
           <td colspan="2" class="cell-value">
-            <el-input v-model="model.projectName" placeholder="请输入项目名称" aria-label="请输入项目名称"/>
+            <span v-if="basicOnly && readonly" class="inline-readonly">{{ model.projectName || '--' }}</span>
+            <el-input v-else v-model="model.projectName" placeholder="请输入项目名称" aria-label="请输入项目名称"/>
           </td>
           <td colspan="2" class="cell-label">
             项目简称<span v-if="!readonly" class="req-star">*</span>
           </td>
           <td colspan="2" class="cell-value">
-            <el-input v-model="model.shortName" placeholder="请输入项目简称" aria-label="请输入项目简称"/>
+            <span v-if="basicOnly && readonly" class="inline-readonly">{{ model.shortName || '--' }}</span>
+            <el-input v-else v-model="model.shortName" placeholder="请输入项目简称" aria-label="请输入项目简称"/>
           </td>
           <td colspan="2" class="cell-label">项目状态</td>
           <td colspan="2" class="cell-value">
@@ -421,7 +427,8 @@ function openEquipmentRow(row) {
         <tr>
           <td colspan="2" class="cell-label">国家统一编码</td>
           <td colspan="2" class="cell-value">
-            <el-input v-model="model.projectCode" placeholder="请输入国家统一编码" aria-label="请输入国家统一编码"/>
+            <span v-if="basicOnly && readonly" class="inline-readonly">{{ model.projectCode || '--' }}</span>
+            <el-input v-else v-model="model.projectCode" placeholder="请输入国家统一编码" aria-label="请输入国家统一编码"/>
           </td>
           <td colspan="2" class="cell-label">
             建设项目代号<span v-if="!readonly" class="req-star">*</span>
@@ -467,7 +474,9 @@ function openEquipmentRow(row) {
           </td>
           <td colspan="2" class="cell-label">施工单位</td>
           <td colspan="2" class="cell-value">
+            <span v-if="basicOnly && readonly" class="inline-readonly">{{ model.contractorUnit || '--' }}</span>
             <el-input
+              v-else
               v-model="model.contractorUnit"
               :readonly="readonly"
               placeholder="请输入施工单位"
@@ -476,7 +485,9 @@ function openEquipmentRow(row) {
           </td>
           <td colspan="2" class="cell-label">监理单位</td>
           <td colspan="2" class="cell-value">
+            <span v-if="basicOnly && readonly" class="inline-readonly">{{ model.supervisorUnit || '--' }}</span>
             <el-input
+              v-else
               v-model="model.supervisorUnit"
               :readonly="readonly"
               placeholder="请输入监理单位"
@@ -488,7 +499,8 @@ function openEquipmentRow(row) {
         <tr>
           <td colspan="2" class="cell-label cell-label-top">项目概况</td>
           <td colspan="4" class="cell-value">
-            <el-input v-model="model.overview" type="textarea" :rows="8" resize="vertical" />
+            <p v-if="basicOnly && readonly" class="inline-readonly profile-overview">{{ model.overview || '--' }}</p>
+            <el-input v-else v-model="model.overview" type="textarea" :rows="8" resize="vertical" />
           </td>
           <td colspan="2" class="cell-label cell-label-top">项目效果图</td>
           <td colspan="4" class="cell-value cell-effect">
@@ -528,6 +540,7 @@ function openEquipmentRow(row) {
           <td colspan="4" class="cell-value">
             <el-date-picker
               v-model="model.entryTime"
+              :readonly="basicOnly && readonly"
               type="date"
               value-format="YYYY-MM-DD"
               format="YYYY年MM月DD日"
@@ -538,6 +551,7 @@ function openEquipmentRow(row) {
           <td colspan="4" class="cell-value">
             <el-date-picker
               v-model="model.plannedCompletionTime"
+              :readonly="basicOnly && readonly"
               type="date"
               value-format="YYYY-MM-DD"
               format="YYYY年MM月DD日"
@@ -583,13 +597,13 @@ function openEquipmentRow(row) {
         <tr>
           <td colspan="2" class="cell-label">项目类型</td>
           <td colspan="2" class="cell-value">
-            <el-select v-model="model.projectType" filterable placeholder="请选择" style="width: 100%" aria-label="请选择">
+            <el-select v-model="model.projectType" :disabled="basicOnly && readonly" filterable placeholder="请选择" style="width: 100%" aria-label="请选择">
               <el-option v-for="opt in projectTypeOptions" :key="opt" :label="opt" :value="opt" />
             </el-select>
           </td>
           <td colspan="2" class="cell-label">施工许可手续办理情况</td>
           <td colspan="2" class="cell-value">
-            <el-select v-model="model.permitStatus" placeholder="请选择" style="width: 100%" aria-label="请选择">
+            <el-select v-model="model.permitStatus" :disabled="basicOnly && readonly" placeholder="请选择" style="width: 100%" aria-label="请选择">
               <el-option v-for="opt in permitStatusOptions" :key="opt" :label="opt" :value="opt" />
             </el-select>
           </td>
@@ -627,7 +641,8 @@ function openEquipmentRow(row) {
             <ProfilePersonContactInput v-model="model.safetyLiaisonContact" :readonly="readonly" />
           </td>
         </tr>
-
+      </tbody>
+      <tbody v-if="!basicOnly">
         <tr>
           <td colspan="12" class="section-row">二、项目管理人员信息</td>
         </tr>
@@ -1312,6 +1327,7 @@ function openEquipmentRow(row) {
     </table>
   </div>
 
+    <template v-if="!basicOnly">
     <el-dialog
       v-model="subDetailVisible"
       :title="subDetail?.name ? `分包单位详情 · ${subDetail.name}` : '分包单位详情'"
@@ -1490,6 +1506,7 @@ function openEquipmentRow(row) {
         <el-button type="primary" @click="rowDetailVisible = false">关闭</el-button>
       </template>
     </el-dialog>
+    </template>
   </div>
 </template>
 
@@ -1694,6 +1711,13 @@ function openEquipmentRow(row) {
   padding: 2px 4px;
   line-height: 1.5;
   color: #1a1a1a;
+}
+
+.profile-overview {
+  display: block;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .subcontractor-table-cell {

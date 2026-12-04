@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { COC_PROJECT_OPTIONS } from '../config/projectOptions.js'
 import { nowStr } from '../utils/datetime.js'
 import { notifyBizAlertDisposed } from './warningCenterBizHook.js'
+import demoSnapshot from '../coc/assets/video-monitor-thumb.png'
 
 export const AI_CATEGORY_META = {
   unsafe: {
@@ -124,6 +125,8 @@ function buildAlerts() {
         content: typeContent[type.value],
         location: locationSeeds[(projectIndex + typeIndex) % locationSeeds.length],
         camera: cameraSeeds[(projectIndex * 2 + typeIndex) % cameraSeeds.length],
+        snapshotUrl: demoSnapshot,
+        snapshotIsDemo: true,
         occurredAt,
         handler: findSeedHandler(project.id, type.value),
         status: handled ? '已处置' : '未处置',

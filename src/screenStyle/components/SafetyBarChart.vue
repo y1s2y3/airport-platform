@@ -9,6 +9,8 @@ const props = defineProps({
   unit: { type: String, required: true },
   counts: Boolean,
   segmentLabels: Boolean,
+  totalLabel: { type: String, default: '' },
+  showZeroCounts: Boolean,
   pageSize: { type: Number, default: 0 },
   emptyText: { type: String, required: true },
 })
@@ -24,16 +26,17 @@ watch(pages, count => { page.value = Math.min(page.value, count - 1) })
 const scale = computed(() => Math.max(1, props.maximum, ...props.rows.map(row => row.total)))
 
 function rowTip(row) {
-  const rows = row.segments.filter(segment => segment.value > 0).map(segment => ({
+  const rows = row.segments.filter(segment => segment.value > 0 || props.showZeroCounts).map(segment => ({
     label: segment.label, value: segment.value + ' ' + props.unit, color: segment.color,
   }))
-  if (props.segmentLabels) rows.unshift({ label: '作业合计', value: row.total + ' ' + props.unit })
+  if (props.totalLabel) rows.unshift({ label: props.totalLabel, value: row.total + ' ' + props.unit })
   return { title: row.label, rows }
 }
 </script>
 
 <template>
-  <div v-if="rows.length" ref="viewport" class="hd-bar-chart" :class="{ 'hd-has-counts': counts }">
+  <div v-if="rows.length" ref="viewport" class="hd-bar-chart"
+    :class="{ 'hd-has-counts': counts, 'hd-stacked-bar-chart': segmentLabels }">
     <div v-for="row in visibleRows" :key="row.id" v-chart-tip="rowTip(row)" class="hd-chart-row">
       <button class="hd-chart-name" type="button" @click="$emit('select', row)">
         <b v-if="row.rank" class="hd-chart-rank">{{ row.rank }}</b><span>{{ row.label }}</span>

@@ -6,6 +6,7 @@ const props = defineProps({
   total: { type: Number, required: true },
   page: { type: Number, required: true },
   pageSize: { type: Number, required: true },
+  sizes: { type: Array, default: () => [10, 20, 50] },
 })
 const emit = defineEmits(['update:page', 'update:pageSize'])
 
@@ -26,7 +27,7 @@ function changePage(value) {
   <div class="hd-pagination" role="group" :aria-label="label">
     <span>共 {{ total }} 条</span>
     <select :value="pageSize" aria-label="每页条数" @change="emit('update:pageSize', Number($event.target.value))">
-      <option v-for="size in [10, 20, 50]" :key="size" :value="size">{{ size }} 条/页</option>
+      <option v-for="size in sizes" :key="size" :value="size">{{ size }} 条/页</option>
     </select>
     <button type="button" :disabled="page <= 1" aria-label="上一页" @click="changePage(page - 1)">上一页</button>
     <button v-for="number in pageNumbers" :key="number" type="button" class="hd-page-number"

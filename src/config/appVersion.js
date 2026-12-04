@@ -18,6 +18,15 @@ export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
 export const VERSION_CHANGELOG = [
   {
     version: APP_VERSION,
+    date: '2026-12-04',
+    highlights: [
+      '安全态势大屏更新巡检与危大工程指标卡图标、隐患分布和项目下钻详情。',
+      '展厅新增项目要素展示，更新质量态势页面。',
+      '同步设备监测、异常和实名制相关的业务展示。',
+    ],
+  },
+  {
+    version: APP_VERSION,
     date: '2026-12-03',
     highlights: [
       '智慧工地-视频监控新增「视频回放」菜单：左侧按区域分组选择监控设备，右侧黑屏回放画面，支持按日期与时间定位。',

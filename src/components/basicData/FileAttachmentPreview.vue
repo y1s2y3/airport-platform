@@ -18,6 +18,7 @@ const props = defineProps({
   emptyText: { type: String, default: '未上传' },
   size: { type: String, default: 'md', validator: (v) => ['sm', 'md', 'lg'].includes(v) },
   showActions: { type: Boolean, default: true },
+  appendToBody: { type: Boolean, default: true },
 })
 
 const previewVisible = ref(false)
@@ -97,7 +98,7 @@ function handleDownload(item) {
           :src="itemPreviewSrc(item)"
           :preview-src-list="items.filter((f) => itemIsImage(f) && itemPreviewSrc(f)).map((f) => itemPreviewSrc(f))"
           fit="cover"
-          preview-teleported
+          :preview-teleported="appendToBody"
           class="attach-thumb"
         >
           <template #error>
@@ -131,7 +132,7 @@ function handleDownload(item) {
     :title="previewTitle || '附件预览'"
     width="860px"
     destroy-on-close
-    append-to-body
+    :append-to-body="appendToBody"
     class="attachment-preview-dialog"
   >
     <div class="preview-body">
