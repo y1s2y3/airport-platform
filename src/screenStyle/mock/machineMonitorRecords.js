@@ -140,18 +140,26 @@ function buildRow(device, type, seed, index, today) {
 const ROW_COUNTS = { 塔吊: 6, 升降机: 5, 桩基机械: 4, 复合地基机械: 4, 环境监测设备: 6 }
 
 /** 设备当天的监测记录（时间倒序） */
-export function getMachineMonitorRecords(device, today) {
+export function getMachineMonitorRecords(device, today, asOf) {
   const type = device?.type
   const columns = MONITOR_COLUMNS[type]
   if (!columns) return []
   const seed = seedOf(device)
   const count = ROW_COUNTS[type] || 4
-  return Array.from({ length: count }, (_, index) => ({
+  const rows = Array.from({ length: count }, (_, index) => ({
     id: `${device.id}-mr-${index + 1}`,
     deviceName: device.name,
     deviceSN: device.number,
     ...buildRow(device, type, seed, index, today),
   }))
+  if (!asOf || asOf.slice(0, 10) !== today || rows[0].pushTime <= asOf) return rows
+  // 演示记录以北京时间的墙上时间计算，避免尚未到采集时刻时展示未来读数。
+  const toMs = text => Date.parse(text.replace(' ', 'T') + 'Z')
+  const delta = toMs(rows[0].pushTime) - toMs(asOf)
+  if (!Number.isFinite(delta)) return rows
+  return rows.map(row => ({
+    ...row, pushTime: new Date(toMs(row.pushTime) - delta).toISOString().slice(0, 19).replace('T', ' '),
+  })).filter(row => row.pushTime.startsWith(today))
 }
 
 export function getMonitorColumns(type) {

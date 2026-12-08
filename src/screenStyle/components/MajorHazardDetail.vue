@@ -253,3 +253,4 @@ watch([activeTab, partFilter], () => { selectedRecord.value = null })
 .major-checklist strong { flex-shrink: 0; color: #ffca81; }
 .major-checklist strong.is-complete { color: #a1f1d6; }
 </style>
+

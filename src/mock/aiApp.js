@@ -96,7 +96,21 @@ const typeContent = {
 }
 
 const locationSeeds = ['施工一区', '施工二区', '材料堆场', '基坑东侧', '临建设施区', '南侧围界', '设备停放区', '航站楼作业面']
-const cameraSeeds = ['南门枪机01', '施工一区球机02', '材料堆场枪机03', '基坑东侧枪机04', '临建区球机05', '南侧围界枪机06']
+const cameraSeeds = [
+  { deviceId: 'AI-01', deviceName: '南门枪机01', area: '南门出入口', deviceStatus: '在线' },
+  { deviceId: 'AI-02', deviceName: '施工一区球机02', area: '施工一区', deviceStatus: '在线' },
+  { deviceId: 'AI-03', deviceName: '材料堆场枪机03', area: '材料堆场', deviceStatus: '在线' },
+  { deviceId: 'AI-04', deviceName: '基坑东侧枪机04', area: '基坑东侧', deviceStatus: '在线' },
+  { deviceId: 'AI-05', deviceName: '临建区球机05', area: '临建设施区', deviceStatus: '在线' },
+  { deviceId: 'AI-06', deviceName: '南侧围界枪机06', area: '南侧围界', deviceStatus: '离线' },
+]
+
+export function getDemoAiCameras(projectId) {
+  if (!projectSeeds.some(project => project.id === projectId)) return []
+  return cameraSeeds.map(camera => ({
+    ...camera, id: projectId + ':' + camera.deviceId, aiEnabled: true, isDemo: true,
+  }))
+}
 
 function findSeedHandler(projectId, alertType) {
   const config = aiHandlerConfigs.value.find((item) => item.projectId === projectId && item.alertType === alertType)
@@ -114,6 +128,7 @@ function buildAlerts() {
       const handled = index % 3 !== 0
       const disposition = handled ? (index % 7 === 0 ? '误报' : '已处理') : ''
       const occurredAt = `2026-08-${String(day).padStart(2, '0')} ${String(hour).padStart(2, '0')}:${String((index * 7) % 60).padStart(2, '0')}:00`
+      const camera = cameraSeeds[(projectIndex * 2 + typeIndex) % cameraSeeds.length]
       rows.push({
         id: `aie-${++alertSequence}`,
         alertNo: `AI${String(alertSequence).padStart(8, '0')}`,
@@ -124,7 +139,8 @@ function buildAlerts() {
         alertType: type.value,
         content: typeContent[type.value],
         location: locationSeeds[(projectIndex + typeIndex) % locationSeeds.length],
-        camera: cameraSeeds[(projectIndex * 2 + typeIndex) % cameraSeeds.length],
+        camera: camera.deviceName,
+        cameraId: camera.deviceId,
         snapshotUrl: demoSnapshot,
         snapshotIsDemo: true,
         occurredAt,

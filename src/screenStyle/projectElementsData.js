@@ -5,7 +5,7 @@ import { getProjectPersonnel, personnelByProject } from '../mock/laborRealName.j
 import { isRealNameActive, isRealNamePersonOnSite } from '../constants/laborPersonStatus.js'
 import { listApprovedSubcontractors } from '../mock/subcontractorManagement.js'
 import { getProjectVideoDevices } from '../coc/utils/videoDeviceLedgerStorage.js'
-import { aiAlerts } from '../mock/aiApp.js'
+import { aiAlerts, getDemoAiCameras } from '../mock/aiApp.js'
 import { getAllDevices, getAlertRecords, getRegions } from '../mock/majorHazard.js'
 import { machineAlerts } from '../mock/machineAlert.js'
 import { machineMonitorDevices } from '../mock/machineMonitorDevices.js'
@@ -164,7 +164,7 @@ function latestApprovedUnits(projectId) {
 
 function normalizeMonitorAlert(row, type, dashboardTime) {
   return {
-    id: row.id, type, time: dashboardTime,
+    id: row.id, deviceId: row.deviceId, type, time: dashboardTime,
     alertType: row.alertType,
     device: row.deviceName, location: [row.region, row.point].filter(Boolean).join(' / '),
     metric: row.indicatorName, current: row.currentValue, threshold: row.threshold, unit: row.unit,
@@ -205,6 +205,7 @@ export function getProjectElements(today) {
       type: device.deviceType,
       location: device.region?.startsWith(device.project + '-') ? device.region.slice(device.project.length + 1) : device.region,
       indicators: '', status: device.online ? '在线' : '离线',
+      lastOnlineTime: device.lastOnline,
       contact: device.contact || '', contactPhone: device.contactPhone || '',
     }))
     const projectMachineAlerts = machine.filter(row => row.project_id === id).flatMap(row => {
@@ -236,6 +237,33 @@ export function getProjectElements(today) {
       machineAlerts: projectMachineAlerts,
     }
   })
+}
+
+export function getProjectMapCameras(project) {
+  const cameras = project.videoTotal.map(device => ({ ...device, alerts: [], weekAlerts: [] }))
+  for (const demo of getDemoAiCameras(project.id)) {
+    const numbered = cameras.filter(camera => camera.deviceId === demo.deviceId)
+    const matches = numbered.length ? numbered : cameras.filter(camera => camera.deviceName === demo.deviceName)
+    if (matches.length === 1) {
+      matches[0].demoCameraId = demo.deviceId
+    } else if (!matches.length) {
+      cameras.push({ ...demo, alerts: [], weekAlerts: [] })
+    }
+  }
+
+  const weekIds = new Set(project.aiWeek.map(row => row.id))
+  for (const row of project.aiAll) {
+    // 新记录按设备标识关联。旧记录只有名称时，仅在本项目内唯一匹配才挂接。
+    const matches = cameras.filter(camera => {
+      if (!row.cameraId) return row.camera && camera.deviceName === row.camera
+      return [camera.id, camera.deviceId, camera.demoCameraId].includes(row.cameraId)
+        && (!row.channelId || camera.channelId === row.channelId)
+    })
+    if (matches.length !== 1) continue
+    matches[0].alerts.push(row)
+    if (weekIds.has(row.id)) matches[0].weekAlerts.push(row)
+  }
+  return cameras.filter(camera => camera.aiEnabled || camera.demoCameraId || camera.alerts.length)
 }
 
 export function alertLevelTone(level) {

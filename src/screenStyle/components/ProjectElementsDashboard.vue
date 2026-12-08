@@ -1,22 +1,30 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ArrowRight, OfficeBuilding, Suitcase, Tools } from '@element-plus/icons-vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Close, OfficeBuilding, Suitcase, Tools, VideoCamera } from '@element-plus/icons-vue'
 import SafetyPanel from './SafetyPanel.vue'
 import SafetyBarChart from './SafetyBarChart.vue'
+import DashboardStackedColumns from './DashboardStackedColumns.vue'
 import DashboardMetricValue from './DashboardMetricValue.vue'
 import ProjectMonitorMetricCard from './ProjectMonitorMetricCard.vue'
 import ProjectVideoMetricStrip from './ProjectVideoMetricStrip.vue'
 import DashboardDistributionRing from './DashboardDistributionRing.vue'
 import ProjectElementsDetail from './ProjectElementsDetail.vue'
+import ProjectMapDevicePopup from './ProjectMapDevicePopup.vue'
+import ProjectMapCameraPopup from './ProjectMapCameraPopup.vue'
+import ProjectMapCallout from './ProjectMapCallout.vue'
+import AirportBimScene from './AirportBimScene.vue'
+import ProjectBimLayerMenu from './ProjectBimLayerMenu.vue'
 import alertEmblem from '../assets/figma/project-alerts/emblem.png'
 import alertEmblemSymbol from '../assets/figma/project-alerts/emblem-symbol.svg'
 import alertPendingMark from '../assets/figma/project-alerts/pending-mark.svg'
 import { VIDEO_DEVICE_CHANGE_EVENT } from '../../coc/utils/videoDeviceLedgerStorage.js'
-import { vChartTip } from '../chartTooltip.js'
+import { formatTotalInvestment, getProjectDetail } from '../../mock/projectBasicInfo.js'
 import { dayKey } from '../dashboardData.js'
-import { canAnimateDashboard, provideDashboardCountProgress, scrollDashboardList, useDashboardPointRotation } from '../dashboardMotion.js'
+import { airportEquipmentAnchor, airportHomeView, airportProjectSite, airportProjection, airportViewportFraming, airportViewSize, airportZoom } from '../airportBimModel.js'
+import { projectMapLayers } from '../projectMapMonitor.js'
+import { canAnimateDashboard, provideDashboardCountProgress, scrollDashboardList } from '../dashboardMotion.js'
 import {
-  alertLevelTone, getAiDistribution, getProjectAlerts, getProjectElements, hazardTypes, machineTypes, metricDisplay, metricValue,
+  alertLevelTone, getAiDistribution, getProjectAlerts, getProjectElements, getProjectMapCameras, hazardTypes, machineTypes, metricDisplay, metricValue,
   peopleMetrics, projectRows,
 } from '../projectElementsData.js'
 import '../styles/project-elements.css'
@@ -24,14 +32,20 @@ import '../styles/project-elements.css'
 const props = defineProps({
   active: Boolean,
   today: { type: String, required: true },
-  pinSlots: { type: Array, required: true },
+  viewport: { type: Object, required: true },
 })
 const emit = defineEmits(['hide-tooltip'])
 const videoRevision = ref(0)
-const activePin = ref('')
-const projectMap = ref(null)
+const modelView = ref({ ...airportHomeView })
+const mapMode = ref('')
+const selectedPointId = ref('')
+const selectedDevicePointId = ref('')
+const projectPopupClose = ref(null)
 const detail = ref(null)
 let focusReturn
+let pointTrigger
+let viewBeforeSelection
+let modelFlight
 
 provideDashboardCountProgress(() => props.active && !detail.value)
 
@@ -71,62 +85,162 @@ function aiDetail(item) {
 }
 function openDetail(section, metric, options = {}) {
   emit('hide-tooltip')
+  closeMapPopup(false)
   focusReturn = document.activeElement
   detail.value = { section, metric, ...options }
 }
 function closeDetail() {
   detail.value = null
-  holdProjectPoint()
   nextTick(() => focusReturn?.isConnected && focusReturn.focus({ preventScroll: true }))
 }
 function cardValue(metric) {
   return metricDisplay(metricValue(projects.value, 'people', metric.id), metric.unit === '%' ? '%' : '').replace('%', '')
 }
 
-const pinnedProjects = computed(() => projects.value.slice(0, props.pinSlots.length))
-const activeProject = computed(() =>
-  pinnedProjects.value.find(project => project.id === activePin.value) ?? pinnedProjects.value[0])
-const pointMetrics = computed(() => {
-  const project = activeProject.value
+const projectPoints = computed(() => projects.value.map((project, index) => ({
+  ...project, modelSite: airportProjectSite(project.id, index),
+})))
+const isMapFocused = computed(() => Boolean(mapMode.value || selectedPointId.value))
+const modelFraming = computed(() => airportViewportFraming(props.viewport))
+const modelProjection = computed(() => airportProjection(modelView.value, modelFraming.value))
+function mapPosition(anchor) {
+  const { x, y } = modelProjection.value(anchor)
+  return { x: x / airportViewSize.width * 100, y: y / airportViewSize.height * 100, flipped: x > 1270, below: y < 135 }
+}
+function setModelView(view) {
+  cancelAnimationFrame(modelFlight)
+  modelFlight = null
+  modelView.value = view
+}
+function flyModelTo(view) {
+  const start = modelView.value
+  setModelView(start)
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !props.active) {
+    setModelView(view)
+    return
+  }
+  const startedAt = performance.now()
+  const interpolate = (a, b, t) => a + (b - a) * t
+  function tick(now) {
+    const progress = Math.min((now - startedAt) / 400, 1)
+    const t = 1 - (1 - progress) ** 3
+    modelView.value = {
+      yaw: interpolate(start.yaw, view.yaw, t),
+      pitch: interpolate(start.pitch, view.pitch, t),
+      zoom: interpolate(start.zoom, view.zoom, t),
+      target: start.target.map((coordinate, axis) => interpolate(coordinate, view.target[axis], t)),
+    }
+    modelFlight = progress < 1 ? requestAnimationFrame(tick) : null
+  }
+  modelFlight = requestAnimationFrame(tick)
+}
+function focusModelAt(target, sceneScale) {
+  viewBeforeSelection ||= modelView.value
+  const zoom = airportZoom(Math.max(modelView.value.zoom, sceneScale / modelFraming.value))
+  flyModelTo({ ...modelView.value, target, zoom })
+}
+function zoomModelWithWheel(event) {
+  if (!event.target.closest?.('.airport-bim-canvas, .airport-bim-controls, .hd-map-callout')) return
+  if (!event.deltaY) return
+  event.preventDefault()
+  const delta = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1)
+  const factor = Math.exp(-Math.max(-160, Math.min(160, delta)) * .002)
+  setModelView({ ...modelView.value, zoom: airportZoom(modelView.value.zoom * factor) })
+}
+const mapLayer = computed(() => projectMapLayers.find(layer => layer.id === mapMode.value) || null)
+const deviceAreas = computed(() => {
+  const layer = mapLayer.value
+  if (!layer || layer.id === 'overview') return []
+  const spread = layer.major || layer.camera
+  const areas = projectPoints.value.flatMap(project => {
+    const devices = layer.camera ? getProjectMapCameras(project)
+      : (layer.major ? project.majorDevices : project.machineDevices).filter(device => device.type === layer.id)
+    if (!devices.length) return []
+    const [x, y, z] = airportEquipmentAnchor(project.modelSite, layer.id)
+    const displayed = spread ? devices.slice(0, 1) : devices
+    const points = displayed.map((device, index) => {
+      const name = layer.camera ? device.deviceName : (device.pointName || device.deviceNo || device.name)
+      const status = layer.camera ? device.deviceStatus : device.status
+      const number = layer.camera ? device.deviceId : device.pointName || device.deviceNo || device.number
+      return {
+        id: project.id + ':' + device.id, project, device,
+        name, status,
+        label: [project.name, name, number, status].filter(Boolean).join(' · '),
+        anchor: [x, y, z + (index - (displayed.length - 1) / 2) * 22],
+      }
+    })
+    return [{ project, points }]
+  })
+  // 深基坑/高支模/AI摄像头图层仅保留 5 个示例点位，右侧统计图仍使用完整数据。
+  return spread ? areas.slice(0, 5) : areas
+})
+const selectedDevicePoint = computed(() => deviceAreas.value.flatMap(area => area.points).find(point => point.id === selectedDevicePointId.value))
+const modelEquipment = computed(() => deviceAreas.value.flatMap(area => area.points.map(point => ({
+  type: mapMode.value, anchor: point.anchor, selected: point.id === selectedDevicePointId.value,
+}))))
+const devicePopupId = computed(() => mapLayer.value?.camera ? 'hd-project-camera-popup' : 'hd-project-device-popup')
+const selectedPoint = computed(() => projects.value.find(project => project.id === selectedPointId.value))
+const selectedPointProfile = computed(() => selectedPoint.value ? getProjectDetail(selectedPoint.value.id) : null)
+const pointFields = computed(() => {
+  const project = selectedPointProfile.value
   if (!project) return []
-
-  const machinePending = projectRows(project, 'machine', 'pending')
-  const majorPending = projectRows(project, 'major', 'pending')
+  const investment = formatTotalInvestment(project.totalInvestment)
+  const area = project.buildingTotalArea
   return [
-    {
-      section: 'people', metric: 'onSite', label: '在场人数', unit: '人',
-      count: project.onSite.length,
-    },
-    {
-      section: 'video', metric: 'aiWeek', label: '本周 AI 预警', unit: '条',
-      count: project.aiWeek.length,
-    },
-    {
-      section: 'machine', metric: 'pending', label: '机械设备未处置预警', unit: '条',
-      count: machinePending.length,
-      tone: pendingTone(machinePending, 'severity'),
-    },
-    {
-      section: 'major', metric: 'pending', label: '危大工程未处置预警', unit: '条',
-      count: majorPending.length,
-      tone: pendingTone(majorPending, 'level'),
-    },
+    ['项目状态', selectedPoint.value.stage], ['项目编码', project.projectEncode],
+    ['施工地点', project.constructionSite], ['施工单位', project.contractorUnit],
+    ['监理单位', project.supervisorUnit], ['入场时间', project.entryTime],
+    ['计划竣工时间', project.plannedCompletionTime], ['项目总投资', investment === '--' ? '' : investment + ' 万元'],
+    ['建筑总面积', area == null || area === '' ? '' : area + ' ㎡'], ['项目类型', project.projectType],
   ]
 })
-function pendingTone(rows, levelKey) {
-  if (rows.some(row => row[levelKey] === '重大预警')) return 'is-red'
-  return rows.length ? 'is-amber' : ''
+
+function openProjectPoint(project, trigger) {
+  emit('hide-tooltip')
+  pointTrigger = trigger
+  selectedPointId.value = project.id
+  const { anchor, area } = project.modelSite
+  const span = area ? Math.max(area[2] - area[0], area[3] - area[1]) : 130
+  focusModelAt(anchor, Math.max(1.9, Math.min(3.6, 475 / span)))
+  nextTick(() => projectPopupClose.value?.focus({ preventScroll: true }))
 }
-function selectProjectPoint(project) {
-  activePin.value = project.id
-  holdProjectPoint()
+function selectModelProject(id, trigger) {
+  const project = projectPoints.value.find(item => item.id === id)
+  if (project) openProjectPoint(project, trigger)
 }
-const holdProjectPoint = useDashboardPointRotation(projectMap, () => !props.active || detail.value, () => {
-  const points = pinnedProjects.value
-  if (points.length < 2) return
-  const index = points.indexOf(activeProject.value)
-  activePin.value = points[(index + 1) % points.length].id
-})
+
+function openDevicePoint(point, event) {
+  emit('hide-tooltip')
+  pointTrigger = event.currentTarget
+  selectedDevicePointId.value = point.id
+  focusModelAt(point.anchor, mapLayer.value.camera ? 5.6 : mapLayer.value.id === '塔吊' ? 4 : 4.8)
+}
+
+function closeMapPopup(restoreFocus = true) {
+  const trigger = pointTrigger
+  selectedPointId.value = ''
+  selectedDevicePointId.value = ''
+  pointTrigger = null
+  if (viewBeforeSelection) {
+    const previous = viewBeforeSelection
+    viewBeforeSelection = null
+    if (restoreFocus) flyModelTo(previous)
+    else setModelView(previous)
+  }
+  if (restoreFocus) nextTick(() => trigger?.isConnected && trigger.focus({ preventScroll: true }))
+}
+
+function selectMapMode(id) {
+  closeMapPopup(false)
+  mapMode.value = id
+}
+
+function exitMapMode() {
+  closeMapPopup(false)
+  mapMode.value = ''
+}
+
+watch(() => props.active, active => { if (!active) closeMapPopup(false) })
 const majorDeviceRows = computed(() => projects.value.map(project => {
   const segments = hazardTypes.map(type => ({
     ...type, value: projectRows(project, 'major', 'configured', { type: type.id }).length,
@@ -143,67 +257,43 @@ const majorTodayAlerts = computed(() => projects.value.reduce(
   (total, project) => total + projectRows(project, 'major', 'newAlerts', { today: props.today }).length, 0))
 const majorPendingTotal = computed(() => projects.value.reduce(
   (total, project) => total + projectRows(project, 'major', 'pending').length, 0))
-const machineRows = computed(() => {
-  return projects.value.map(project => {
-    const segments = machineTypes.map(type => ({
-      ...type, count: projectRows(project, 'machine', 'configured', { type: type.id }).length,
-    }))
-    const devices = projectRows(project, 'machine', 'configured').length
-    const alerts = projectRows(project, 'machine', 'newAlerts', { today: props.today }).length
-    const pending = projectRows(project, 'machine', 'pending')
-    return { project, segments, devices, alerts, pending: pending.length }
-  }).filter(row => row.devices > 0).sort((a, b) => b.pending - a.pending || b.devices - a.devices)
-})
+const machineRows = computed(() => projects.value.map(project => {
+  const segments = machineTypes.map(type => ({
+    ...type, value: projectRows(project, 'machine', 'configured', { type: type.id }).length,
+  }))
+  const devices = projectRows(project, 'machine', 'configured').length
+  const alerts = projectRows(project, 'machine', 'newAlerts', { today: props.today }).length
+  const pending = projectRows(project, 'machine', 'pending').length
+  return {
+    id: project.id, label: project.name, total: devices, segments, pending,
+    extraTooltipRows: [{ label: '今日新增 / 未处置', value: alerts + ' / ' + pending + ' 条' }],
+  }
+}).filter(row => row.total > 0).sort((a, b) => b.pending - a.pending || b.total - a.total))
 const machineOnlineCount = computed(() => projects.value.reduce((total, project) =>
   total + project.machineDevices.filter(device => device.status === '在线').length, 0))
 const machineDeviceTotal = computed(() => projects.value.reduce((total, project) => total + project.machineDevices.length, 0))
 const machineTodayAlerts = computed(() => metricValue(projects.value, 'machine', 'newAlerts', { today: props.today }))
 const machinePendingTotal = computed(() => metricValue(projects.value, 'machine', 'pending'))
-const machineAxisStep = computed(() => Math.max(1, Math.ceil(Math.max(0, ...machineRows.value.map(row => row.devices)) / 3)))
-const machineAxisMax = computed(() => machineAxisStep.value * 3)
-const machineTicks = computed(() => [machineAxisMax.value, machineAxisStep.value * 2, machineAxisStep.value, 0])
-const machineCountTip = row => ({
-  title: row.project.name,
-  rows: [
-    { label: '已接入设备配置', value: row.devices + ' 台' },
-    ...row.segments.filter(type => type.count).map(type => ({ label: type.label, value: type.count + ' 台', color: type.color })),
-    { label: '今日新增 / 未处置', value: row.alerts + ' / ' + row.pending + ' 条' },
-  ],
-})
 
 function refreshVideo() { videoRevision.value++ }
-const machineViewport = ref(null)
+const machineChart = ref(null)
 const majorChartRef = ref(null)
 const projectsViewport = ref(null)
 const alertsViewport = ref(null)
 let chartTimer
-/** 横向滑动展示更多项目，悬停或聚焦时暂停。 */
-function scrollProjectChart(list) {
-  if (!list || list.matches(':hover, :focus-within')) return
-  const columns = list.children
-  if (columns.length < 2) return
-  const step = columns[1].offsetLeft - columns[0].offsetLeft
-  const last = list.scrollWidth - list.clientWidth
-  if (step <= 0 || last <= 0) return
-  if (list.scrollLeft >= last - 1) {
-    list.scrollLeft = 0
-    return
-  }
-  const next = (Math.round(list.scrollLeft / step) + 1) * step
-  list.scrollTo({ left: Math.min(next, last), behavior: 'smooth' })
-}
 onMounted(() => {
   window.addEventListener(VIDEO_DEVICE_CHANGE_EVENT, refreshVideo)
   window.addEventListener('storage', refreshVideo)
   chartTimer = setInterval(() => {
     if (!props.active || detail.value || !canAnimateDashboard()) return
-    scrollProjectChart(machineViewport.value)
+    machineChart.value?.scroll()
     scrollDashboardList(majorChartRef.value?.viewport, '.hd-chart-row')
     scrollDashboardList(projectsViewport.value, 'tbody tr')
     scrollDashboardList(alertsViewport.value, '.hd-alert-timeline-item')
   }, 4000)
 })
 onBeforeUnmount(() => {
+  cancelAnimationFrame(modelFlight)
   window.removeEventListener(VIDEO_DEVICE_CHANGE_EVENT, refreshVideo)
   window.removeEventListener('storage', refreshVideo)
   clearInterval(chartTimer)
@@ -211,31 +301,55 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section id="hd-view-project" class="hd-dashboard" role="tabpanel" aria-labelledby="hd-tab-project">
-    <div ref="projectMap" class="hd-map" aria-label="机场航拍和项目示意点位">
-      <article v-for="(project, index) in pinnedProjects" :key="project.id" class="hd-map-point"
-        :class="{ 'is-active': activeProject?.id === project.id, 'is-right': pinSlots[index].x > 53 }"
-        :style="{ left: pinSlots[index].x + '%', top: pinSlots[index].y + '%' }">
-        <button class="hd-pin" type="button" :aria-label="'定位' + project.name" :aria-pressed="activeProject?.id === project.id"
-          @click="selectProjectPoint(project)"><i></i></button>
-        <div v-if="activeProject?.id === project.id" class="hd-point-card hd-project-point-card" data-tone="blue">
-          <button class="hd-point-title" type="button" :title="project.name + ' · ' + project.stage"
-            :aria-label="'查看' + project.name + '项目概况，阶段：' + project.stage"
-            @click="openDetail('projects', '', { projectId: project.id })">
-            <span class="hd-project-point-name">{{ project.name }}</span>
-            <span class="hd-project-point-stage">{{ project.stage }}</span>
+  <section id="hd-view-project" class="hd-dashboard" role="tabpanel" aria-labelledby="hd-tab-project" @wheel="zoomModelWithWheel">
+    <AirportBimScene :view="modelView" :framing="modelFraming" :viewport="viewport"
+      :active="active" :focused="isMapFocused" :pickable="!mapMode || mapMode === 'overview'"
+      @update:view="setModelView"
+      :selected="selectedPointId" :equipment="modelEquipment" @select-project="selectModelProject" />
+    <div class="hd-map hd-project-map" :class="{ 'is-focused': isMapFocused, 'has-selection': selectedPointId || selectedDevicePoint }" role="group"
+      :aria-label="mapMode === 'overview' ? '机场项目点位' : (mapLayer ? mapLayer.label + '点位图' : '机场项目地图')">
+      <ProjectBimLayerMenu :layers="projectMapLayers" :active-layer="mapMode"
+        @select="selectMapMode" @back="exitMapMode" />
+      <template v-if="mapMode === 'overview'">
+        <ProjectMapCallout v-for="project in projectPoints" :key="project.id" class="hd-project-map-marker"
+          :position="mapPosition(project.modelSite.anchor)" :data-project="project.id" :name="project.name" :label="project.name" theme="project"
+          :title="project.fullName || project.name" aria-haspopup="dialog" :aria-expanded="selectedPointId === project.id"
+          :aria-controls="selectedPointId === project.id ? 'hd-project-map-popup' : undefined"
+          @activate="openProjectPoint(project, $event.currentTarget)" />
+      </template>
+      <template v-else-if="mapMode">
+        <template v-for="{ project, points } in deviceAreas" :key="project.id">
+          <ProjectMapCallout v-for="point in points" :key="point.id" class="hd-map-device-marker"
+            :data-device="point.device.id" :data-project="project.id" :data-status="point.status"
+            :position="mapPosition(point.anchor)"
+            :name="point.name" :subtitle="project.name"
+            :icon="mapLayer?.camera ? VideoCamera : null" :theme="point.status === '在线' ? 'device' : 'offline'" :label="point.label"
+            aria-haspopup="dialog" :aria-expanded="selectedDevicePointId === point.id"
+            :aria-controls="selectedDevicePointId === point.id ? devicePopupId : undefined"
+            @activate="openDevicePoint(point, $event)" />
+        </template>
+        <div v-if="!deviceAreas.length" class="hd-map-empty">暂无{{ mapLayer?.label }}设备点位</div>
+      </template>
+      <section v-if="selectedPointProfile" id="hd-project-map-popup" class="hd-project-map-popup"
+        role="dialog" aria-labelledby="hd-project-map-title" @keydown.esc.stop.prevent="closeMapPopup()">
+        <header>
+          <h2 id="hd-project-map-title">{{ selectedPoint.fullName || selectedPoint.name }}</h2>
+          <button ref="projectPopupClose" type="button" class="hd-icon-button" aria-label="关闭项目弹窗" @click="closeMapPopup()">
+            <Close aria-hidden="true" />
           </button>
-          <button v-for="item in pointMetrics" :key="item.section" class="hd-point-row" :class="item.tone" type="button"
-            @click="openDetail(item.section, item.metric, { projectId: project.id })">
-            <span>{{ item.label }}</span>
-            <b>{{ metricDisplay(item.count, item.unit) }}</b>
-            <ArrowRight aria-hidden="true" />
-          </button>
-        </div>
-      </article>
+        </header>
+        <dl>
+          <div v-for="[label, value] in pointFields" :key="label"><dt>{{ label }}</dt><dd>{{ value || '—' }}</dd></div>
+        </dl>
+      </section>
+      <ProjectMapCameraPopup v-if="selectedDevicePoint && mapLayer?.camera" :key="'camera:' + selectedDevicePoint.id"
+        :device="selectedDevicePoint.device" :project="selectedDevicePoint.project" @close="closeMapPopup()" />
+      <ProjectMapDevicePopup v-else-if="selectedDevicePoint" :key="selectedDevicePoint.id"
+        :device="selectedDevicePoint.device" :project="selectedDevicePoint.project"
+        :today="today" :major="mapLayer?.major" @close="closeMapPopup()" />
     </div>
 
-    <div class="hd-column hd-column-left">
+    <div v-if="!mapMode && !selectedPointId" class="hd-column hd-column-left">
       <SafetyPanel title="项目概况" class="hd-project-summary-panel" @details="openDetail('projects')">
         <div class="hd-stat-grid hd-stat-grid-three hd-project-summary-cards" role="group" aria-label="项目概况指标">
           <button v-for="item in projectCards" :key="item.id" class="hd-stat" type="button"
@@ -284,7 +398,7 @@ onBeforeUnmount(() => {
       </SafetyPanel>
     </div>
 
-    <div class="hd-column hd-column-right">
+    <div v-if="!mapMode && !selectedPointId" class="hd-column hd-column-right">
       <SafetyPanel title="危大工程监测设备" class="hd-project-major" @details="openDetail('major', 'configured')">
         <div class="hd-monitor-metric-row" role="group" aria-label="危大工程监测设备指标">
           <ProjectMonitorMetricCard variant="monitor" label="在线数 / 总数" :value="majorOnlineCount"
@@ -314,39 +428,10 @@ onBeforeUnmount(() => {
           <ProjectMonitorMetricCard variant="crane-alert" label="待处置预警" :value="machinePendingTotal"
             suffix="条" pending @activate="openDetail('machine', 'pending')" />
         </div>
-        <div class="hd-project-machine-legend" aria-label="设备类型">
-          <button v-for="type in machineTypes" :key="type.id" type="button"
-            :aria-label="type.id"
-            @click="openDetail('machine', 'configured', { type: type.id })">
-            <i :style="{ background: type.color }" aria-hidden="true"></i>{{ type.label }}
-          </button>
-        </div>
-        <div v-if="machineRows.length" class="hd-project-machine-chart" aria-label="各项目设备配置与告警">
-          <div class="hd-project-machine-axis" aria-hidden="true">
-            <span v-for="tick in machineTicks" :key="tick">{{ tick }}</span>
-          </div>
-          <div ref="machineViewport" class="hd-project-machine-viewport" role="region" tabindex="0" aria-label="各项目设备配置滚动列表"
-            :style="{ '--hd-machine-cols': Math.min(4, Math.max(1, machineRows.length)) }">
-            <div v-for="row in machineRows" :key="row.project.id" class="hd-hazard-column hd-project-machine-column">
-              <div v-chart-tip="machineCountTip(row)" class="hd-hazard-plot">
-                <div class="hd-hazard-stack"
-                  :style="{ height: row.devices / machineAxisMax * 100 + '%', '--hd-cap-color': row.segments.filter(item => item.count).at(-1)?.color }">
-                  <button class="hd-hazard-stack-total hd-project-count-button" type="button"
-                    :aria-label="row.project.name + ' 设备配置 ' + row.devices + ' 台'"
-                    @click="openDetail('machine', 'configured', { projectId: row.project.id })">{{ row.devices }}</button>
-                  <button v-for="segment in row.segments.filter(item => item.count)" :key="segment.label"
-                    class="hd-hazard-segment" type="button"
-                    :aria-label="row.project.name + ' ' + segment.label + ' ' + segment.count + ' 台'"
-                    :style="{ '--hd-series': segment.color, flexGrow: segment.count }"
-                    @click="openDetail('machine', 'configured', { projectId: row.project.id, type: segment.id })"></button>
-                </div>
-              </div>
-              <button class="hd-hazard-column-label" type="button" :title="row.project.name"
-                @click="openDetail('machine', 'configured', { projectId: row.project.id })">{{ row.project.name }}</button>
-            </div>
-          </div>
-        </div>
-        <div v-else class="hd-chart-empty">暂无项目设备配置</div>
+        <DashboardStackedColumns ref="machineChart" :rows="machineRows" :legend="machineTypes"
+          label="各项目设备配置" legend-label="设备类型" axis-label="配置/台" total-label="已接入设备配置"
+          unit="台" empty-text="暂无项目设备配置"
+          @select="(row, segment) => openDetail('machine', 'configured', { projectId: row?.id, type: segment?.id })" />
       </SafetyPanel>
       <SafetyPanel title="告警信息" class="hd-project-pending" @details="openDetail('alerts')">
         <div class="hd-alert-summary" role="group" aria-label="告警统计">

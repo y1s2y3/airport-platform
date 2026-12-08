@@ -155,6 +155,8 @@ export function emptyVideoDevice(row = {}) {
     businessStatus: row.businessStatus || '启用',
     vendor: row.vendor || '',
     area: row.area || '',
+    ...(typeof row.aiEnabled === 'boolean' ? { aiEnabled: row.aiEnabled } : {}),
+    ...(typeof row.streamUrl === 'string' ? { streamUrl: row.streamUrl } : {}),
     usage: row.usage || '',
     application: row.application || row.usage || '',
     remark: row.remark || '',

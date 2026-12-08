@@ -4,11 +4,10 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { DEMO_ASSESSMENT } from '../mock/dashboardDemo.js'
 import { ArrowDown, ArrowLeft, ArrowUp, Close } from '@element-plus/icons-vue'
-import MajorHazardDetail from './MajorHazardDetail.vue'
 import SafetyPager from './SafetyPager.vue'
 import {
   assessmentPeriods, assessmentPoints, displayTime, getAssessmentPreview, getGeneratedInspectionTasks, getHazardCategoryGroups,
-  getMajorOverview, getNewHazards, getOpenMajorHazards, getSamplingRowsInRange, getWorkRows,
+  getMajorWorkRows, getNewHazards, getOpenMajorHazards, getSamplingRowsInRange, getWorkRows,
   groupProjects, hazardStates, isHazardRectificationOverdue, isInspectionTaskOverdue, percent,
   remainingHazardCategories, topHazardCategoryCount,
 } from '../dashboardData.js'
@@ -21,14 +20,14 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 
 const panels = {
-  inspection: { title: '巡检执行', source: '巡检管理 · 巡检任务', tabs: {} },
+  inspection: { title: '巡检执行情况', source: '巡检管理 · 巡检任务', tabs: {} },
   hazards: { title: '巡检隐患闭环', source: '巡检管理 · 隐患清单', tabs: {} },
   majorHazards: { title: '重大隐患未闭环', source: '巡检管理 · 隐患清单', tabs: { open: 'Ⅰ级未闭环整改单' } },
   sampling: { title: '抽检与全面复查', source: '隐患清单汇总 · 隐患问题清单汇总 / 抽检任务 / 施工隐患复查', tabs: { coverage: '指挥部抽查', results: '监理抽检', review: '施工全面复查' } },
   hazardCategories: { title: '本月隐患等级与类别分布', source: '巡检管理 · 隐患清单及隐患类别配置', tabs: {} },
-  work: { title: '各项目当日危险作业', source: '施工作业申报 · 每日施工作业', tabs: { danger: '危险作业' } },
-  major: { title: '危大工程管控', summary: '危大工程', source: '危大工程管理 · 危大清单 / 危大工程日历', tabs: {} },
-  assessment: { title: '安全考核排名', source: '考核评分 · 安全管理、巡检管理 / 扣分明细', tabs: {} },
+  work: { title: '各项目每日施工作业', source: '施工作业申报 · 每日施工作业', tabs: { danger: '危险作业' } },
+  major: { title: '各项目危大信息统计', summary: '危大作业', source: '安全管理 · 危大工程信息登记', tabs: {} },
+  assessment: { title: '安全健康度排名', source: '考核评分 · 安全管理、巡检管理 / 扣分明细', tabs: {} },
 }
 
 const panel = computed(() => panels[props.request.kind])
@@ -36,7 +35,8 @@ const isHazardCategory = computed(() => props.request.kind === 'hazardCategories
 const router = useRouter()
 const dialog = ref(null)
 const tab = ref(props.request.view || Object.keys(panel.value.tabs)[0])
-const isMajorOverview = computed(() => props.request.kind === 'major' && !projectId.value)
+const isMajor = computed(() => props.request.kind === 'major')
+const isWork = computed(() => props.request.kind === 'work' || isMajor.value)
 const isSampling = computed(() => props.request.kind === 'sampling')
 const samplingPhase = computed(() => tab.value === 'sampling' ? 'results' : tab.value)
 const samplingOutcomeFilters = { coverage: ['未抽查', '已抽查'], results: ['不合格', '合格'] }
@@ -52,7 +52,7 @@ const samplingRange = computed(() => {
 const projectId = ref(props.request.projectId || '')
 const keyword = ref('')
 const hazardCategory = ref(props.request.category || '')
-const inspectionScope = ref(props.request.kind === 'inspection' && props.request.view === 'overdue' ? 'all' : 'month')
+const inspectionScope = ref(props.request.kind === 'inspection' && ['overdue', 'overdueAll'].includes(props.request.view) ? 'all' : 'month')
 const rectificationOverdue = props.request.kind === 'hazards' && props.request.view === 'rectificationOverdue'
 const hazardScope = ref(rectificationOverdue ? 'all' : 'month')
 const inspectionScopes = [
@@ -65,7 +65,6 @@ const filter = ref(isSampling.value && !isSamplingOutcome.value ? '未办结' : 
 const periods = props.data.demo && DEMO_ASSESSMENT ? [DEMO_ASSESSMENT] : assessmentPeriods()
 const period = ref(periods[0]?.id || '')
 const assessmentType = ref('')
-const majorOverview = computed(() => getMajorOverview(props.data))
 const newHazards = computed(() => isHazardCategory.value ? getNewHazards(props.data.hazards) : [])
 const hazardCategories = computed(() => getHazardCategoryGroups(newHazards.value))
 
@@ -102,15 +101,15 @@ function isTaskOverdue(row) {
 function inspectionView() {
   const rows = getGeneratedInspectionTasks(props.data.tasks, inspectionScope.value, props.today)
   return view(rows,
-    '项目名称|任务总数|下发任务数（N/M）|系统自建任务数|逾期任务数|任务完成率',
+    '项目名称|巡检次数|逾期任务数|任务完成率',
     '任务编号|巡检分类|任务来源|生成日期|日期依据|执行人|截止日期|执行状态',
     group => {
       const dispatched = group.rows.filter(row => row.source === '任务下发')
       const selfBuilt = group.rows.filter(row => row.source === '系统自建')
       const completedDispatched = dispatched.filter(row => row.completed).length
       const total = dispatched.length + selfBuilt.length
-      return [group.name, total, completedDispatched + '/' + dispatched.length, selfBuilt.length,
-        group.rows.filter(isTaskOverdue).length, percent(selfBuilt.length + completedDispatched, total)]
+      return [group.name, total, group.rows.filter(isTaskOverdue).length,
+        percent(selfBuilt.length + completedDispatched, total)]
     },
     row => [row.number, row.categories, row.source, row.generated, row.generatedFrom, row.executor, row.deadline, row.status])
 }
@@ -196,8 +195,9 @@ function samplingView() {
     row => [status(row), row.complete ? '' : '未办结', ...row.source.split('、')])
 }
 
+
 function workView() {
-  const rows = getWorkRows(props.data, props.today)
+  const rows = isMajor.value ? getMajorWorkRows(props.data, props.today) : getWorkRows(props.data, props.today)
   return view(rows, '项目|当日条数|作业类别及数量', '类别|施工单位|作业区域|作业内容|作业时段|管控措施',
     group => {
       const counts = new Map()
@@ -208,27 +208,13 @@ function workView() {
     [...new Set(rows.map(row => row.category))], row => [row.category])
 }
 
-function majorView() {
-  if (isMajorOverview.value) {
-    return { rows: [], summaryColumns: columns('项目|在施危大|其中超危|待处置异常'), filters: [] }
-  }
-  const rows = majorOverview.value.active
-  return view(rows, '项目|工程数|其中超危|其中超期未验收',
-    '工程|类别|超危|施工状态|施工部位／计划完工／验收',
-    group => [group.name, group.rows.length, group.rows.filter(row => row.superMajor).length,
-      group.rows.filter(row => row.overdue).length],
-    row => [row.name, row.category, row.superMajor ? '是' : '否', row.status,
-      row.parts.map(part => [part.name, part.due || '—', part.acceptance].join(' / ')).join('\n')])
-}
-
 const currentView = computed(() => {
   if (props.request.kind === 'inspection') return inspectionView()
   if (props.request.kind === 'hazards') return hazardView()
   if (props.request.kind === 'majorHazards') return openMajorHazardView()
   if (isHazardCategory.value) return hazardCategoryView()
   if (props.request.kind === 'sampling') return samplingView()
-  if (props.request.kind === 'work') return workView()
-  if (props.request.kind === 'major') return majorView()
+  if (isWork.value) return workView()
   return null
 })
 
@@ -242,11 +228,6 @@ function matchesProjectSearch(group) {
 const groups = computed(() => {
   const current = currentView.value
   if (!current) return []
-  if (isMajorOverview.value) {
-    return majorOverview.value.projects.filter(matchesProjectSearch).map(project => ({
-      id: project.id, name: project.name, rows: [], values: [project.name, project.active, project.superMajor, project.pendingAlerts],
-    }))
-  }
   const rows = current.rows.filter(row => !filter.value || current.filterBy?.(row).includes(filter.value))
   // 按结论筛选明细时，项目比率仍以所选日期内的全部单据为分母。
   const totals = isSamplingOutcome.value && samplingOutcomeFilters[tab.value].includes(filter.value)
@@ -278,7 +259,7 @@ const pagedGroups = computed(() => {
   return groups.value.slice(start, start + summaryPageSize.value)
 })
 
-// 各项目当日危险作业：项目下钻台账分页
+// 项目作业台账分页。
 const workPage = ref(1)
 const workPageSize = ref(10)
 const workPages = computed(() => Math.max(1, Math.ceil(detailRows.value.length / workPageSize.value)))
@@ -290,67 +271,11 @@ watch(projectId, () => { workPage.value = 1 })
 watch(workPageSize, () => { workPage.value = 1 })
 watch(workPages, (pages) => { if (workPage.value > pages) workPage.value = pages })
 
-// 危大工程台账：项目下钻 → 工程台账（筛选、分页）→ 工程详情
-const isMajor = computed(() => props.request.kind === 'major')
-const majorId = ref('')
-const projectMajors = computed(() => selected.value?.rows || [])
-const selectedMajor = computed(() => projectMajors.value.find(row => row.id === majorId.value))
-const majorFilters = reactive({
-  keyword: '', category: '', dateFrom: '', dateTo: '',
-  superMajor: props.request.kind === 'major' && props.request.view === 'superMajor' ? 'yes' : '',
-})
-const majorCategoryOptions = computed(() => [...new Set(projectMajors.value.map(row => row.category).filter(Boolean))])
-const majorLedgerColumns = columns('危大工程类别|危大工程名称|施工部位|计划时间|施工时间|分包单位|施工进度|安全状态|施工情况')
-function majorPartStart(row) {
-  const part = row.parts?.[0]
-  return part?.actualStart || part?.plannedStart || row.plannedStart || ''
-}
-function majorPartEnd(row) {
-  const part = row.parts?.[0]
-  return part?.actualEnd || part?.plannedEnd || part?.due || row.plannedEnd || ''
-}
-function majorPartNames(row) {
-  return (row.parts || []).map(part => part.name).filter(Boolean).join('；') || '—'
-}
-const filteredProjectMajors = computed(() => {
-  const includes = (value, keywordText) => String(value || '').toLowerCase().includes(keywordText.trim().toLowerCase())
-  return projectMajors.value.filter(row => {
-    if (majorFilters.keyword) {
-      const text = [row.name, row.category, row.description, majorPartNames(row)].join(' ')
-      if (!includes(text, majorFilters.keyword)) return false
-    }
-    if (majorFilters.category && row.category !== majorFilters.category) return false
-    if (majorFilters.superMajor && !row.superMajor) return false
-    const start = majorPartStart(row)
-    const end = majorPartEnd(row) || start
-    if (majorFilters.dateFrom && (!end || end < majorFilters.dateFrom)) return false
-    if (majorFilters.dateTo && (!start || start > majorFilters.dateTo)) return false
-    return true
-  })
-})
-const majorPage = ref(1)
-const majorPageSize = ref(10)
-const majorPages = computed(() => Math.max(1, Math.ceil(filteredProjectMajors.value.length / majorPageSize.value)))
-const pagedMajors = computed(() => {
-  const start = (majorPage.value - 1) * majorPageSize.value
-  return filteredProjectMajors.value.slice(start, start + majorPageSize.value)
-})
-function resetMajorFilters() {
-  for (const key of Object.keys(majorFilters)) majorFilters[key] = ''
-}
-watch(projectId, () => {
-  majorId.value = ''
-  majorPage.value = 1
-  resetMajorFilters()
-})
-watch(majorFilters, () => { majorPage.value = 1 })
-watch(majorPageSize, () => { majorPage.value = 1 })
-watch(majorPages, (pages) => { if (majorPage.value > pages) majorPage.value = pages })
 // 巡检执行三层下钻：项目台账 → 单项目任务台账（分页、筛选）→ 任务详情。
 const isInspection = computed(() => props.request.kind === 'inspection')
+const isAllOverdueTasks = computed(() => props.request.kind === 'inspection' && props.request.view === 'overdueAll')
 const isHazards = computed(() => props.request.kind === 'hazards')
 const isHazardLedger = computed(() => props.request.kind === 'hazards' || props.request.kind === 'hazardCategories')
-const isWork = computed(() => props.request.kind === 'work')
 const hazardScopes = [
   { value: 'month', label: '本月', summary: '本月隐患整改单' },
   { value: 'year', label: '本年', summary: '本年隐患整改单' },
@@ -361,7 +286,18 @@ const taskId = ref('')
 const taskPage = ref(1)
 const taskPageSize = ref(10)
 const projectTasks = computed(() => selected.value?.rows || [])
-const selectedTask = computed(() => projectTasks.value.find(row => row.id === taskId.value))
+const projectNameById = computed(() => {
+  const projects = props.data.projects instanceof Map ? [...props.data.projects.values()] : (props.data.projects || [])
+  return new Map(projects.map(project => [project.id, project.label]))
+})
+const allOverdueRows = computed(() => {
+  if (!isAllOverdueTasks.value) return []
+  return getGeneratedInspectionTasks(props.data.tasks, inspectionScope.value, props.today)
+    .filter(row => isTaskOverdue(row))
+    .map(row => ({ ...row, projectName: projectNameById.value.get(row.projectId) || row.projectName || '未匹配项目' }))
+})
+const selectedTask = computed(() => projectTasks.value.find(row => row.id === taskId.value)
+  || allOverdueRows.value.find(row => row.id === taskId.value))
 const checkTabs = computed(() => {
   const tabs = new Map()
   for (const group of selectedTask.value?.checkGroups || []) {
@@ -383,7 +319,7 @@ watch([taskId, checkTabs], () => {
 watch(activeCheckTab, () => { activeCheckGroup.value = checkTabGroups.value[0]?.id || '' })
 const taskFiltersExpanded = ref(true)
 const taskFilters = reactive({
-  keyword: '', category: '', type: '', executor: '',
+  keyword: '', project: '', category: '', type: '', executor: '',
   dateFrom: '', dateTo: '', status: '', result: '',
   overdue: props.request.kind === 'inspection' && props.request.view === 'overdue' ? '是' : '',
 })
@@ -407,11 +343,39 @@ const filteredProjectTasks = computed(() => {
     return true
   })
 })
+const allOverdueCategoryOptions = computed(() => [...new Set(allOverdueRows.value.map(row => row.categories).filter(Boolean))])
+const allOverdueTypeOptions = computed(() => [...new Set(allOverdueRows.value.map(row => row.inspectionType || '值班检查'))])
 const taskPages = computed(() => Math.max(1, Math.ceil(filteredProjectTasks.value.length / taskPageSize.value)))
 const pagedTasks = computed(() => {
   const start = (taskPage.value - 1) * taskPageSize.value
   return filteredProjectTasks.value.slice(start, start + taskPageSize.value)
 })
+const taskProjectOptions = computed(() => [...new Set(allOverdueRows.value.map(row => row.projectName).filter(Boolean))])
+const filteredAllOverdue = computed(() => {
+  const includes = (value, text) => String(value || '').toLowerCase().includes(text.trim().toLowerCase())
+  return allOverdueRows.value.filter(row => {
+    const inspectionDate = row.executed || row.deadline || ''
+    if (taskFilters.project && row.projectName !== taskFilters.project) return false
+    if (taskFilters.keyword
+      && !includes(row.number, taskFilters.keyword)
+      && !includes(row.taskName, taskFilters.keyword)) return false
+    if (taskFilters.category && row.categories !== taskFilters.category) return false
+    if (taskFilters.type && (row.inspectionType || '值班检查') !== taskFilters.type) return false
+    if (taskFilters.executor && !includes(row.executor, taskFilters.executor)) return false
+    if (taskFilters.dateFrom && (!inspectionDate || inspectionDate < taskFilters.dateFrom)) return false
+    if (taskFilters.dateTo && (!inspectionDate || inspectionDate > taskFilters.dateTo)) return false
+    if (taskFilters.status && row.status !== taskFilters.status) return false
+    if (taskFilters.result && taskResultText(row) !== taskFilters.result) return false
+    if (taskFilters.overdue && (isTaskOverdue(row) ? '是' : '否') !== taskFilters.overdue) return false
+    return true
+  })
+})
+const allOverduePages = computed(() => Math.max(1, Math.ceil(filteredAllOverdue.value.length / taskPageSize.value)))
+const pagedAllOverdue = computed(() => {
+  const start = (taskPage.value - 1) * taskPageSize.value
+  return filteredAllOverdue.value.slice(start, start + taskPageSize.value)
+})
+const allOverdueColumns = columns('项目名称|任务单编号|任务来源|巡检分类|检查类型|任务名称|登记人|巡检日期|状态|结果|是否逾期')
 const inspectionTaskColumns = columns('任务单编号|任务来源|巡检分类|检查类型|任务名称|登记人|巡检日期|状态|结果|是否逾期')
 function taskResultText(row) {
   if (!row.completed) return '—'
@@ -444,15 +408,25 @@ watch([projectId, inspectionScope], () => {
 watch(taskFilters, () => { taskPage.value = 1 })
 watch(taskPageSize, () => { taskPage.value = 1 })
 watch(taskPages, (pages) => { if (taskPage.value > pages) taskPage.value = pages })
+watch(allOverduePages, (pages) => { if (taskPage.value > pages) taskPage.value = pages })
 function resetTaskFilters() {
   for (const key of Object.keys(taskFilters)) taskFilters[key] = ''
 }
 // 巡检隐患闭环三层下钻：项目台账 → 单项目整改单台账 → 整改单详情。
 const hazardSummary = computed(() => rectificationOverdue ? '隐患整改逾期'
   : hazardScopes.find(item => item.value === hazardScope.value)?.summary)
+const isAllOverdueHazards = computed(() => rectificationOverdue && !projectId.value)
 const projectHazards = computed(() => selected.value?.rows || [])
-const selectedHazard = computed(() => projectHazards.value.find(row => row.id === hazardId.value))
+const allOverdueHazards = computed(() => {
+  if (!rectificationOverdue) return []
+  return props.data.hazards
+    .filter(row => isHazardRectificationOverdue(row))
+    .map(row => ({ ...row, projectName: projectNameById.value.get(row.projectId) || row.projectName || '未匹配项目' }))
+})
+const selectedHazard = computed(() => projectHazards.value.find(row => row.id === hazardId.value)
+  || allOverdueHazards.value.find(row => row.id === hazardId.value))
 const hazardLedgerColumns = columns('整改单编号|巡检分类|隐患类别|隐患等级|当前节点|整改人|复查人|整改单下发日期|整改截止日期|是否逾期|状态')
+const allOverdueHazardColumns = columns('项目名称|整改单编号|巡检分类|隐患类别|隐患等级|当前节点|整改人|复查人|整改单下发日期|整改截止日期|是否逾期|状态')
 const hazardDetailFields = computed(() => {
   const row = selectedHazard.value
   if (!row) return []
@@ -476,18 +450,20 @@ const hazardDetailFields = computed(() => {
 })
 // 整改单台账筛选与分页
 const hazardFiltersExpanded = ref(true)
-const rectificationPreset = rectificationOverdue ? { status: '待整改', overdue: '是' } : {}
+const rectificationPreset = rectificationOverdue ? { overdue: '是' } : {}
 const hazardFilters = reactive({
-  keyword: '', category: '', level: '', node: '', status: '',
+  keyword: '', project: '', category: '', level: '', node: '', status: '',
   rectifier: '', reviewer: '', dateFrom: '', dateTo: '', overdue: '', ...rectificationPreset,
 })
 const hazardPage = ref(1)
 const hazardPageSize = ref(10)
-const hazardCategoryOptions = computed(() => [...new Set(projectHazards.value.map(row => row.category).filter(Boolean))])
-const hazardLevelOptions = computed(() => [...new Set(projectHazards.value.map(row => row.level).filter(Boolean))])
+const hazardOptionRows = computed(() => isAllOverdueHazards.value ? allOverdueHazards.value : projectHazards.value)
+const hazardProjectOptions = computed(() => [...new Set(allOverdueHazards.value.map(row => row.projectName).filter(Boolean))])
+const hazardCategoryOptions = computed(() => [...new Set(hazardOptionRows.value.map(row => row.category).filter(Boolean))])
+const hazardLevelOptions = computed(() => [...new Set(hazardOptionRows.value.map(row => row.level).filter(Boolean))])
 const HAZARD_NODE_ORDER = ['施工单位整改', '监理单位复核', '项目经理审批', '已关闭']
 const hazardNodeOptions = computed(() => {
-  const nodes = [...new Set(projectHazards.value.map(row => row.node).filter(Boolean))]
+  const nodes = [...new Set(hazardOptionRows.value.map(row => row.node).filter(Boolean))]
   return [...HAZARD_NODE_ORDER.filter(node => nodes.includes(node)), ...nodes.filter(node => !HAZARD_NODE_ORDER.includes(node))]
 })
 const hazardStatusOptions = computed(() => hazardStates.map(item => item.label))
@@ -512,6 +488,28 @@ const pagedHazards = computed(() => {
   const start = (hazardPage.value - 1) * hazardPageSize.value
   return filteredProjectHazards.value.slice(start, start + hazardPageSize.value)
 })
+const filteredAllOverdueHazards = computed(() => {
+  const includes = (value, keywordText) => String(value || '').toLowerCase().includes(keywordText.trim().toLowerCase())
+  return allOverdueHazards.value.filter(row => {
+    if (hazardFilters.keyword && !includes(row.number, hazardFilters.keyword)) return false
+    if (hazardFilters.project && row.projectName !== hazardFilters.project) return false
+    if (hazardFilters.category && row.category !== hazardFilters.category) return false
+    if (hazardFilters.level && row.level !== hazardFilters.level) return false
+    if (hazardFilters.node && row.node !== hazardFilters.node) return false
+    if (hazardFilters.status && row.status !== hazardFilters.status) return false
+    if (hazardFilters.rectifier && !includes(row.rectifier, hazardFilters.rectifier)) return false
+    if (hazardFilters.reviewer && !includes(row.reviewer, hazardFilters.reviewer)) return false
+    if (hazardFilters.dateFrom && (!row.issued || row.issued < hazardFilters.dateFrom)) return false
+    if (hazardFilters.dateTo && (!row.issued || row.issued > hazardFilters.dateTo)) return false
+    if (hazardFilters.overdue && (row.overdue ? '是' : '否') !== hazardFilters.overdue) return false
+    return true
+  })
+})
+const allOverdueHazardPages = computed(() => Math.max(1, Math.ceil(filteredAllOverdueHazards.value.length / hazardPageSize.value)))
+const pagedAllOverdueHazards = computed(() => {
+  const start = (hazardPage.value - 1) * hazardPageSize.value
+  return filteredAllOverdueHazards.value.slice(start, start + hazardPageSize.value)
+})
 function resetHazardFilters() {
   for (const key of Object.keys(hazardFilters)) hazardFilters[key] = ''
 }
@@ -527,6 +525,7 @@ watch([projectId, hazardScope], () => {
 watch(hazardFilters, () => { hazardPage.value = 1 })
 watch(hazardPageSize, () => { hazardPage.value = 1 })
 watch(hazardPages, (pages) => { if (hazardPage.value > pages) hazardPage.value = pages })
+watch(allOverdueHazardPages, (pages) => { if (hazardPage.value > pages) hazardPage.value = pages })
 
 const hazardFlow = computed(() => {
   const row = selectedHazard.value
@@ -656,13 +655,17 @@ function handleBackdrop(event) {
       <template v-if="currentView">
         <div class="hd-dialog-caption">
           <template v-if="isInspection">
-            <button v-if="projectId" type="button" class="hd-back-button"
+            <button v-if="projectId || (isAllOverdueTasks && taskId)" type="button" class="hd-back-button"
               :aria-label="taskId ? '返回任务台账' : '返回项目台账'"
               @click="taskId ? (taskId = '') : backToProjectLedger()">
               <ArrowLeft aria-hidden="true" /><span>{{ taskId ? '返回任务台账' : '返回项目台账' }}</span>
             </button>
             <template v-if="taskId">
-              <strong>{{ selectedName }}</strong><span aria-hidden="true">/</span><strong>{{ selectedTask?.number }}</strong>
+              <strong>{{ isAllOverdueTasks ? selectedTask?.projectName : selectedName }}</strong><span aria-hidden="true">/</span><strong>{{ selectedTask?.number }}</strong>
+            </template>
+            <template v-else-if="isAllOverdueTasks">
+              <strong>全部项目</strong><span aria-hidden="true">/</span><strong>逾期未完成任务</strong>
+              <span>{{ filteredAllOverdue.length }} 条</span>
             </template>
             <template v-else-if="projectId">
               <strong>{{ selectedName }}</strong>
@@ -673,13 +676,17 @@ function handleBackdrop(event) {
             </template>
           </template>
           <template v-else-if="isHazards || (isHazardCategory && projectId)">
-            <button v-if="projectId" type="button" class="hd-back-button"
+            <button v-if="projectId || (isAllOverdueHazards && hazardId)" type="button" class="hd-back-button"
               :aria-label="hazardId ? '返回整改单台账' : '返回项目台账'"
               @click="hazardId ? (hazardId = '') : backToProjectLedger()">
               <ArrowLeft aria-hidden="true" /><span>{{ hazardId ? '返回整改单台账' : '返回项目台账' }}</span>
             </button>
             <template v-if="hazardId">
-              <strong>{{ selectedName }}</strong><span aria-hidden="true">/</span><strong>{{ selectedHazard?.number }}</strong>
+              <strong>{{ isAllOverdueHazards ? selectedHazard?.projectName : selectedName }}</strong><span aria-hidden="true">/</span><strong>{{ selectedHazard?.number }}</strong>
+            </template>
+            <template v-else-if="isAllOverdueHazards">
+              <strong>全部项目</strong><span aria-hidden="true">/</span><strong>逾期整改单</strong>
+              <span>{{ filteredAllOverdueHazards.length }} 条</span>
             </template>
             <template v-else-if="projectId">
               <strong>{{ selectedName }}</strong>
@@ -695,32 +702,18 @@ function handleBackdrop(event) {
             </button>
             <strong>{{ selectedName }}</strong><span>{{ detailRows.length }} 条</span>
           </template>
-          <template v-else-if="isMajor && projectId">
-            <button type="button" class="hd-back-button"
-              :aria-label="majorId ? '返回危大工程台账' : '返回项目台账'"
-              @click="majorId ? (majorId = '') : backToProjectLedger()">
-              <ArrowLeft aria-hidden="true" /><span>{{ majorId ? '返回危大工程台账' : '返回项目台账' }}</span>
-            </button>
-            <template v-if="majorId">
-              <strong>{{ selectedName }}</strong><span aria-hidden="true">/</span><strong>{{ selectedMajor?.name }}</strong>
-            </template>
-            <template v-else>
-              <strong>{{ selectedName }}</strong>
-              <span>{{ filteredProjectMajors.length === projectMajors.length ? projectMajors.length : filteredProjectMajors.length + ' / ' + projectMajors.length }} 项</span>
-            </template>
-          </template>
           <template v-else>
             <template v-if="projectId">
               <button type="button" class="hd-text-button" @click="projectId = ''">全部项目</button>
               <span aria-hidden="true">/</span><strong>{{ selectedName }}</strong>
-              <span>{{ detailRows.length }} {{ isHazardCategory || request.kind === 'majorHazards' ? '张' : request.kind === 'major' ? '项' : '条' }}</span>
+              <span>{{ detailRows.length }} {{ isHazardCategory || request.kind === 'majorHazards' ? '张' : '条' }}</span>
             </template>
             <template v-else>
               <strong>{{ isHazardCategory ? '安全 · 其他' : (panel.summary || panel.tabs[activeTab]) }}</strong><span>{{ groups.length }} 个项目</span>
             </template>
           </template>
           <span v-if="isSampling && tab === 'coverage'">抽查结论截至今日</span>
-          <span v-if="request.kind === 'work'">{{ today }}</span>
+          <span v-if="isWork">{{ today }}</span>
         </div>
 
         <template v-if="isInspection && taskId && selectedTask">
@@ -846,7 +839,6 @@ function handleBackdrop(event) {
             </div>
           </div>
         </template>
-        <MajorHazardDetail v-else-if="isMajor && majorId && selectedMajor" :key="selectedMajor.id" :engineering="selectedMajor" />
         <template v-else>
           <div v-if="isInspection && projectId" class="hd-filters hd-task-filters" aria-label="任务台账筛选">
             <div class="hd-task-filter-row">
@@ -892,6 +884,47 @@ function handleBackdrop(event) {
               <button type="button" class="hd-text-button" @click="resetTaskFilters">重置</button>
             </div>
           </div>
+          <div v-if="isAllOverdueHazards" class="hd-filters hd-task-filters" aria-label="逾期整改单筛选">
+            <div class="hd-task-filter-row">
+              <input v-model="hazardFilters.keyword" type="search" aria-label="整改单编号" placeholder="整改单编号">
+              <select v-model="hazardFilters.project" aria-label="项目名称">
+                <option value="">项目名称</option>
+                <option v-for="item in hazardProjectOptions" :key="item" :value="item">{{ item }}</option>
+              </select>
+              <select v-model="hazardFilters.category" aria-label="巡检分类">
+                <option value="">巡检分类</option>
+                <option v-for="item in hazardCategoryOptions" :key="item" :value="item">{{ item }}</option>
+              </select>
+              <select v-model="hazardFilters.level" aria-label="隐患等级">
+                <option value="">隐患等级</option>
+                <option v-for="item in hazardLevelOptions" :key="item" :value="item">{{ item }}</option>
+              </select>
+              <select v-model="hazardFilters.node" aria-label="当前节点">
+                <option value="">当前节点</option>
+                <option v-for="item in hazardNodeOptions" :key="item" :value="item">{{ item }}</option>
+              </select>
+              <button type="button" class="hd-text-button" @click="resetHazardFilters">重置</button>
+            </div>
+            <div class="hd-task-filter-row">
+              <input v-model="hazardFilters.rectifier" type="search" aria-label="整改人" placeholder="整改人">
+              <input v-model="hazardFilters.reviewer" type="search" aria-label="复查人" placeholder="复查人">
+              <span class="hd-task-date-range">
+                <span>下发日期</span>
+                <input v-model="hazardFilters.dateFrom" type="date" aria-label="整改单下发日期开始" :max="hazardFilters.dateTo || today">
+                <span aria-hidden="true">至</span>
+                <input v-model="hazardFilters.dateTo" type="date" aria-label="整改单下发日期结束" :min="hazardFilters.dateFrom || undefined" :max="today">
+              </span>
+              <select v-model="hazardFilters.status" aria-label="状态">
+                <option value="">状态</option>
+                <option v-for="item in hazardStatusOptions" :key="item" :value="item">{{ item }}</option>
+              </select>
+              <select v-model="hazardFilters.overdue" aria-label="是否逾期">
+                <option value="">是否逾期</option>
+                <option value="是">是</option>
+                <option value="否">否</option>
+              </select>
+            </div>
+          </div>
           <div v-if="isHazardLedger && projectId" class="hd-filters hd-task-filters" aria-label="整改单台账筛选">
             <div class="hd-task-filter-row">
               <input v-model="hazardFilters.keyword" type="search" aria-label="整改单编号" placeholder="整改单编号">
@@ -935,28 +968,71 @@ function handleBackdrop(event) {
               <button type="button" class="hd-text-button" @click="resetHazardFilters">重置</button>
             </div>
           </div>
-          <div v-if="isMajor && projectId" class="hd-filters hd-task-filters" aria-label="危大工程台账筛选">
+          <div v-if="isAllOverdueTasks" class="hd-filters hd-task-filters" aria-label="逾期任务筛选">
             <div class="hd-task-filter-row">
-              <input v-model="majorFilters.keyword" type="search" aria-label="危大工程关键词" placeholder="危大工程名称 / 类别 / 施工部位">
-              <select v-model="majorFilters.category" aria-label="危大工程类别">
-                <option value="">危大工程类别</option>
-                <option v-for="item in majorCategoryOptions" :key="item" :value="item">{{ item }}</option>
+              <input v-model="taskFilters.keyword" type="search" aria-label="任务单编号或任务名称" placeholder="任务单编号 / 任务名称">
+              <select v-model="taskFilters.project" aria-label="项目名称">
+                <option value="">项目名称</option>
+                <option v-for="item in taskProjectOptions" :key="item" :value="item">{{ item }}</option>
               </select>
-              <select v-model="majorFilters.superMajor" aria-label="超危范围">
-                <option value="">全部在施危大工程</option>
-                <option value="yes">仅超危工程</option>
+              <select v-model="taskFilters.category" aria-label="巡检分类">
+                <option value="">巡检分类</option>
+                <option v-for="item in allOverdueCategoryOptions" :key="item" :value="item">{{ item }}</option>
               </select>
+              <select v-model="taskFilters.type" aria-label="检查类型">
+                <option value="">检查类型</option>
+                <option v-for="item in allOverdueTypeOptions" :key="item" :value="item">{{ item }}</option>
+              </select>
+              <input v-model="taskFilters.executor" type="search" aria-label="登记人" placeholder="登记人">
+              <button type="button" class="hd-text-button" @click="resetTaskFilters">重置</button>
+            </div>
+            <div class="hd-task-filter-row">
               <span class="hd-task-date-range">
-                <span>施工时间</span>
-                <input v-model="majorFilters.dateFrom" type="date" aria-label="施工时间开始" :max="majorFilters.dateTo || today">
+                <span>巡检日期</span>
+                <input v-model="taskFilters.dateFrom" type="date" aria-label="巡检日期开始" :max="taskFilters.dateTo || today">
                 <span aria-hidden="true">至</span>
-                <input v-model="majorFilters.dateTo" type="date" aria-label="施工时间结束" :min="majorFilters.dateFrom || undefined" :max="today">
+                <input v-model="taskFilters.dateTo" type="date" aria-label="巡检日期结束" :min="taskFilters.dateFrom || undefined" :max="today">
               </span>
-              <button type="button" class="hd-text-button" @click="resetMajorFilters">重置</button>
+              <select v-model="taskFilters.status" aria-label="状态">
+                <option value="">状态</option>
+                <option value="未完成">未完成</option>
+                <option value="已完成">已完成</option>
+              </select>
+              <select v-model="taskFilters.result" aria-label="结果">
+                <option value="">结果</option>
+                <option value="正常">正常</option>
+                <option value="有隐患">有隐患</option>
+              </select>
+              <select v-model="taskFilters.overdue" aria-label="是否逾期">
+                <option value="">是否逾期</option>
+                <option value="是">是</option>
+                <option value="否">否</option>
+              </select>
             </div>
           </div>
           <div class="hd-table-wrap">
-            <table v-if="isInspection && projectId" aria-label="项目巡检任务台账">
+            <table v-if="isAllOverdueTasks" aria-label="全部项目逾期未完成巡检任务台账">
+              <thead><tr><th v-for="title in allOverdueColumns" :key="title">{{ title }}</th></tr></thead>
+              <tbody>
+                <tr v-for="row in pagedAllOverdue" :key="row.id">
+                  <td>{{ row.projectName }}</td>
+                  <td><button type="button" class="hd-text-button" @click="taskId = row.id">{{ row.number }}</button></td>
+                  <td>{{ row.source || '—' }}</td>
+                  <td>{{ row.categories || '—' }}</td>
+                  <td>{{ row.inspectionType || '值班检查' }}</td>
+                  <td>{{ row.taskName || '—' }}</td>
+                  <td>{{ row.executor || '—' }}</td>
+                  <td>{{ row.executed || '—' }}</td>
+                  <td>{{ row.status }}</td>
+                  <td>{{ taskResultText(row) }}</td>
+                  <td class="hd-overdue-cell" :class="{ 'is-overdue': isTaskOverdue(row) }">{{ isTaskOverdue(row) ? '是' : '否' }}</td>
+                </tr>
+                <tr v-if="!pagedAllOverdue.length">
+                  <td colspan="11" class="hd-task-empty">当前条件下暂无逾期任务</td>
+                </tr>
+              </tbody>
+            </table>
+            <table v-else-if="isInspection && projectId" aria-label="项目巡检任务台账">
               <thead><tr><th v-for="title in inspectionTaskColumns" :key="title">{{ title }}</th></tr></thead>
               <tbody>
                 <tr v-for="row in pagedTasks" :key="row.id">
@@ -973,6 +1049,28 @@ function handleBackdrop(event) {
                 </tr>
                 <tr v-if="!pagedTasks.length">
                   <td colspan="10" class="hd-task-empty">当前条件下暂无任务</td>
+                </tr>
+              </tbody>
+            </table>
+            <table v-else-if="isAllOverdueHazards" aria-label="全部项目逾期整改单台账">
+              <thead><tr><th v-for="title in allOverdueHazardColumns" :key="title">{{ title }}</th></tr></thead>
+              <tbody>
+                <tr v-for="row in pagedAllOverdueHazards" :key="row.id">
+                  <td>{{ row.projectName }}</td>
+                  <td><button type="button" class="hd-text-button" @click="hazardId = row.id">{{ row.number }}</button></td>
+                  <td>{{ row.category || '—' }}</td>
+                  <td>{{ row.hazardCategory || '—' }}</td>
+                  <td>{{ row.level || '—' }}</td>
+                  <td>{{ row.node || '—' }}</td>
+                  <td>{{ shortPerson(row.rectifier) || '—' }}</td>
+                  <td>{{ shortPerson(row.reviewer) || '—' }}</td>
+                  <td>{{ row.issued || '—' }}</td>
+                  <td>{{ row.deadline || '—' }}</td>
+                  <td class="hd-overdue-cell" :class="{ 'is-overdue': row.overdue }">{{ row.overdue ? '是' : '否' }}</td>
+                  <td>{{ row.status }}</td>
+                </tr>
+                <tr v-if="!pagedAllOverdueHazards.length">
+                  <td colspan="12" class="hd-task-empty">当前条件下暂无逾期整改单</td>
                 </tr>
               </tbody>
             </table>
@@ -994,30 +1092,6 @@ function handleBackdrop(event) {
                 </tr>
                 <tr v-if="!pagedHazards.length">
                   <td colspan="11" class="hd-task-empty">当前条件下暂无整改单</td>
-                </tr>
-              </tbody>
-            </table>
-            <table v-else-if="isMajor && projectId" aria-label="项目危大工程台账">
-              <thead><tr><th v-for="title in majorLedgerColumns" :key="title">{{ title }}</th></tr></thead>
-              <tbody>
-                <tr v-for="row in pagedMajors" :key="row.id">
-                  <td>
-                    {{ row.category || '—' }}
-                    <span v-if="row.superMajor" class="hd-super-major-tag">超危</span>
-                  </td>
-                  <td><button type="button" class="hd-text-button" @click="majorId = row.id">{{ row.name }}</button></td>
-                  <td>{{ majorPartNames(row) }}</td>
-                  <td>{{ (row.plannedStart || '—') + ' 至 ' + (row.plannedEnd || '—') }}</td>
-                  <td>{{ (majorPartStart(row) || '—') + ' 至 ' + (majorPartEnd(row) || '—') }}</td>
-                  <td>{{ row.subcontractor || '—' }}<small v-if="row.responsible" class="hd-cell-sub">责任人：{{ row.responsible }}</small></td>
-                  <td>
-                    <div class="hd-progress"><span>{{ row.progress || 0 }}%</span><i class="hd-progress-track"><b :style="{ width: (row.progress || 0) + '%' }"></b></i></div>
-                  </td>
-                  <td>{{ row.controlImplemented || 0 }}/{{ row.controlTotal || 0 }} 管控要点</td>
-                  <td><span class="hd-work-state" :class="{ 'is-warning': row.workState === '预警' }">{{ row.workState || '在施' }}</span></td>
-                </tr>
-                <tr v-if="!pagedMajors.length">
-                  <td colspan="9" class="hd-task-empty">当前条件下暂无危大工程</td>
                 </tr>
               </tbody>
             </table>
@@ -1053,21 +1127,24 @@ function handleBackdrop(event) {
             </table>
             <div v-else class="hd-dialog-empty">当前条件下暂无记录</div>
           </div>
-          <SafetyPager v-if="!projectId && groups.length" label="项目台账分页"
+          <SafetyPager v-if="!projectId && !isAllOverdueTasks && !isAllOverdueHazards && groups.length" label="项目台账分页"
             :total="groups.length" :page="summaryPage" :page-size="summaryPageSize"
             @update:page="summaryPage = $event" @update:page-size="summaryPageSize = $event" />
           <SafetyPager v-if="isInspection && projectId && filteredProjectTasks.length" label="任务台账分页"
             :total="filteredProjectTasks.length" :page="taskPage" :page-size="taskPageSize"
             @update:page="taskPage = $event" @update:page-size="taskPageSize = $event" />
+          <SafetyPager v-if="isAllOverdueTasks && filteredAllOverdue.length" label="逾期任务台账分页"
+            :total="filteredAllOverdue.length" :page="taskPage" :page-size="taskPageSize"
+            @update:page="taskPage = $event" @update:page-size="taskPageSize = $event" />
           <SafetyPager v-if="isHazardLedger && projectId && filteredProjectHazards.length" label="整改单台账分页"
             :total="filteredProjectHazards.length" :page="hazardPage" :page-size="hazardPageSize"
             @update:page="hazardPage = $event" @update:page-size="hazardPageSize = $event" />
-          <SafetyPager v-if="isWork && projectId && detailRows.length" label="危险作业台账分页"
+          <SafetyPager v-if="isAllOverdueHazards && filteredAllOverdueHazards.length" label="逾期整改单台账分页"
+            :total="filteredAllOverdueHazards.length" :page="hazardPage" :page-size="hazardPageSize"
+            @update:page="hazardPage = $event" @update:page-size="hazardPageSize = $event" />
+          <SafetyPager v-if="isWork && projectId && detailRows.length" :label="isMajor ? '危大作业台账分页' : '危险作业台账分页'"
             :total="detailRows.length" :page="workPage" :page-size="workPageSize"
             @update:page="workPage = $event" @update:page-size="workPageSize = $event" />
-          <SafetyPager v-if="isMajor && projectId && filteredProjectMajors.length" label="危大工程台账分页"
-            :total="filteredProjectMajors.length" :page="majorPage" :page-size="majorPageSize"
-            @update:page="majorPage = $event" @update:page-size="majorPageSize = $event" />
         </template>
       </template>
       <template v-else>
@@ -1133,7 +1210,11 @@ function handleBackdrop(event) {
           :total="previewRows.length" :page="assessmentPage" :page-size="assessmentPageSize"
           @update:page="assessmentPage = $event" @update:page-size="assessmentPageSize = $event" />
       </template>
-      <footer class="hd-dialog-foot"><span v-if="!data.demo">数据来源 · {{ panel.source }}</span><button type="button" class="hd-button" @click="close">关闭</button></footer>
+      <footer class="hd-dialog-foot">
+        <span v-if="isMajor">对应后台 · {{ panel.source }}</span>
+        <span v-else-if="!data.demo">数据来源 · {{ panel.source }}</span>
+        <button type="button" class="hd-button" @click="close">关闭</button>
+      </footer>
     </div>
   </dialog>
 </template>

@@ -1,4 +1,3 @@
-import { PROCESS_CONFIGS } from '../../utils/majorHazardProcessConfig.js'
 import { COC_PROJECT_OPTIONS } from '../../config/projectCatalog.js'
 import { buildRanking, getAssessmentIndicators, listTypeCapRows } from '../../mock/assessmentScore.js'
 import { HAZARD_LEVELS, INSPECTION_TYPES } from '../../config/inspectionManagement.js'
@@ -9,12 +8,12 @@ export const DEMO_DATE = '2026-11-27'
 export const DEMO_ASSESSMENT = assessmentPeriods()[0]
 
 const scenarios = [
-  { id: 'demo-t2', label: 'T2 项目', overdue: 8, done: 17, work: { 动火作业: 5, 高处作业: 6, 吊装作业: 7, 夜间作业: 3, 临时用电作业: 4 }, major: 6, superMajor: 3 },
-  { id: 'demo-t1', label: 'T1 项目', overdue: 6, done: 16, work: { 动火作业: 6, 高处作业: 5, 吊装作业: 4, 夜间作业: 3, 临时用电作业: 3, 其他: 2 }, major: 5, superMajor: 2 },
-  { id: 'demo-east', label: '东航站区及停车场', overdue: 5, done: 12, work: { 高处作业: 3, 动土作业: 6, 吊装作业: 4, 有限空间作业: 3, 临时用电作业: 3 }, major: 5, superMajor: 3 },
-  { id: 'demo-service', label: '综合配套三期', overdue: 4, done: 11, work: { 动火作业: 3, 高处作业: 4, 动土作业: 3, 有限空间作业: 4, 临时用电作业: 2 }, major: 4, superMajor: 1 },
-  { id: 'demo-apron', label: '东职站坪', overdue: 3, done: 10, work: { 动土作业: 5, 吊装作业: 2, 夜间作业: 4, 临时用电作业: 2, 其他: 2 }, major: 3, superMajor: 1 },
-  { id: 'demo-pump', label: '2号雨水泵站', overdue: 2, done: 7, work: { 动火作业: 2, 吊装作业: 3, 有限空间作业: 5, 临时用电作业: 2 }, major: 2, superMajor: 1 },
+  { id: 'demo-t2', label: 'T2 项目', overdue: 8, done: 17, work: { 动火作业: 5, 高处作业: 6, 吊装作业: 7, 夜间作业: 3, 临时用电作业: 4 }, major: 12 },
+  { id: 'demo-t1', label: 'T1 项目', overdue: 6, done: 16, work: { 动火作业: 6, 高处作业: 5, 吊装作业: 4, 夜间作业: 3, 临时用电作业: 3, 其他: 2 }, major: 5 },
+  { id: 'demo-east', label: '东航站区及停车场', overdue: 5, done: 12, work: { 高处作业: 3, 动土作业: 6, 吊装作业: 4, 有限空间作业: 3, 临时用电作业: 3 }, major: 5 },
+  { id: 'demo-service', label: '综合配套三期', overdue: 4, done: 11, work: { 动火作业: 3, 高处作业: 4, 动土作业: 3, 有限空间作业: 4, 临时用电作业: 2 }, major: 4 },
+  { id: 'demo-apron', label: '东职站坪', overdue: 3, done: 10, work: { 动土作业: 5, 吊装作业: 2, 夜间作业: 4, 临时用电作业: 2, 其他: 2 }, major: 3 },
+  { id: 'demo-pump', label: '2号雨水泵站', overdue: 2, done: 7, work: { 动火作业: 2, 吊装作业: 3, 有限空间作业: 5, 临时用电作业: 2 }, major: 2 },
 ]
 
 const safetyTaskNames = ['临时用电安全检查', '消防设施安全检查', '高处作业安全检查', '脚手架安全检查', '起重吊装安全检查']
@@ -75,13 +74,12 @@ const workAreas = ['东侧施工区', '西侧施工区', '北段作业区', '南
 const workShifts = [['07:30', '10:00'], ['09:00', '12:00'], ['10:30', '13:30'], ['13:30', '16:30'], ['15:00', '18:30']]
 const nightWorkShifts = [['20:00', '22:30'], ['20:30', '23:00'], ['21:00', '23:45']]
 
-const majorCategories = [
-  ['基坑工程', '基坑开挖与支护'],
-  ['模板工程及支撑体系', '高支模安装'],
-  ['起重吊装及起重机械安装拆卸工程', '钢构件吊装'],
-  ['脚手架工程', '脚手架搭设'],
-  ['拆除工程', '既有附属结构拆除'],
-  ['暗挖工程', '地下区段暗挖'],
+const majorWorkDetails = [
+  ['不停航施工', '飞行区围界及排水设施施工', '核对现场作业窗口，落实作业区域隔离和值守。'],
+  ['基坑开挖工程', '基坑分层开挖与支护安装', '按专项方案分层施工，巡查支护与临边防护。'],
+  ['模板支撑体系', '主体结构高支模搭设', '复核基础和支架，完成工序交接及检查。'],
+  ['拆除工程', '既有附属结构分段拆除', '设置警戒区，作业前核查结构及周边管线。'],
+  ['高处作业吊篮施工', '外立面吊篮安装和作业', '检查悬挂机构、安全锁和独立生命绳。'],
 ]
 
 function day(dayOfMonth) {
@@ -131,8 +129,6 @@ export function createDemoDashboard() {
   const tasks = []
   const hazards = []
   const rawWork = []
-  const engineering = []
-  const alerts = []
 
   for (const [projectIndex, project] of scenarios.entries()) {
     for (let index = 0; index < project.overdue + project.done + 2; index++) {
@@ -178,116 +174,45 @@ export function createDemoDashboard() {
       }
     }
 
-    const patrolTasks = tasks.filter(task => task.projectId === project.id && task.completed)
     for (let index = 0; index < project.major; index++) {
-      const [category, name] = majorCategories[(index + projectIndex) % majorCategories.length]
-      const id = `DEMO-MAJOR-${projectIndex + 1}-${index + 1}`
-      const overdue = index === 0 || (projectIndex === 0 && index === 1)
-      const plannedStart = day(4 + index % 6)
-      const plannedEnd = day(27 + index % 3)
-      const actualStart = day(5 + index % 6)
-      const progress = Math.min(96, 18 + ((projectIndex * 7 + index * 13) % 70))
-      const controlTotal = 5 + (index % 2)
-      const controlImplemented = 2 + (index % 3)
-      const controlTexts = [
-        '专项施工方案已审批', '方案交底与安全技术交底已完成', '作业人员资格证齐全',
-        '现场安全防护设施到位', '监测数据正常', '应急预案与物资已落实',
-      ]
-      const responsible = ['刘工', '赵工', '周工', '黄工'][(projectIndex + index) % 4]
-      const subcontractor = ['中建八局', '中铁建工', '上海建工', '中交一公局'][(projectIndex + index) % 4]
-      const processTabs = {
-        scheme: [{
-          schemeCode: 'ZX2026' + String(projectIndex * 10 + index + 1).padStart(4, '0'),
-          schemeName: `${name}专项施工方案`, preparedBy: '张工（项目技术负责人）', preparedAt: day(3),
-        }],
-        schemeDisclosure: [{
-          schemeName: `${name}专项施工方案`, receiver: '赵志强、李建国', discloser: '张工（项目技术负责人）',
-          disclosureDate: day(5) + ' 09:00', disclosureRemark: '明确分层开挖顺序、支撑安装要求和应急处置措施。',
-        }],
-        safetyDisclosure: [{
-          title: `${name}安全技术交底`, disclosureDate: day(5) + ' 14:00', siteManager: '李工（施工员）',
-          disclosureLocation: '项目部安全教育室', receivingSubcontractor: subcontractor, workTeam: '现场作业班组',
-          receiver: '赵志强、王强', disclosureContent: '作业前检查临边防护，按方案施工；发现支护变形或异常立即停工并报告。',
-        }],
-        workerRegistration: [{
-          workerName: '赵志强', phone: '138****0137', employer: subcontractor, jobType: '挖掘机司机', entryDate: day(5),
-          workerType: '建筑工人', certificateNo: '粤A01202608001', certificateExpiry: '2027-08-20',
-        }],
-        conditionAcceptance: [{
-          acceptanceResult: '合格', acceptanceDate: day(6) + ' 09:30',
-          acceptanceDescription: '施工方案、人员、机械设备及现场安全防护条件均满足开工要求。',
-        }],
-        progress: [{
-          recordDate: day(22), executionRate: progress,
-          progressDescription: `按计划推进，执行率 ${progress}%，现场施工状态正常。`,
-        }],
-        acceptance: [{
-          acceptanceResult: overdue ? '不合格' : '合格', acceptanceDate: day(overdue ? 24 : 26),
-          acceptanceDescription: overdue
-            ? '现场安全防护整改尚未完成，需复验。'
-            : '危大工程实体质量、安全设施和现场施工状态验收合格。',
-        }],
-      }
-      const partName = `主体施工区段 ${index + 1}`
-      const part = {
-        id: id + '-part', name: partName, wbsPath: `${name} / ${partName}`,
-        safetyResponsible: responsible, startDate: actualStart, plannedEndDate: day(overdue ? 24 : 30),
-        plannedStart, plannedEnd, actualStart, actualEnd: overdue ? '' : day(26), progress,
-        due: day(overdue ? 24 : 30), acceptance: overdue ? '待验收' : '已验收', overdue,
-        process: Object.fromEntries(Object.entries(processTabs).map(([key, records]) => {
-          const config = PROCESS_CONFIGS[key]
-          const result = records[0].acceptanceResult
-          const date = records[0][config.dateField] || actualStart
-          const status = result === '不合格' ? '不合格' : '已完成'
-          return [key, {
-            status, result, date: key === 'acceptance' && !overdue ? date : '',
-            records: records.map((record, position) => ({
-              ...record, id: `${id}-${key}-${position + 1}`,
-              createdAt: `${date.slice(0, 10)} 16:00:00`, createdBy: responsible,
-              attachmentInfo: key === 'workerRegistration' ? '' : `${partName}-${config.label}.pdf`,
-            })),
-          }]
-        })),
-      }
-      const adjacentPart = {
-        id: id + '-part-2', name: `附属施工区段 ${index + 1}`, safetyResponsible: subcontractor === '中建八局' ? '赵工' : '刘工',
-        startDate: day(16), plannedEndDate: day(30), plannedStart, plannedEnd: day(30), actualStart: day(16),
-        due: day(30), acceptance: '待验收', overdue: false,
-        process: {
-          scheme: { ...part.process.scheme, records: part.process.scheme.records.map(record => ({
-            ...record, id: record.id + '-2', attachmentInfo: record.attachmentInfo.replace(partName, `附属施工区段 ${index + 1}`),
-          })) },
-        },
-      }
-      const parts = [part, adjacentPart]
-      const task = patrolTasks[index % patrolTasks.length]
-      const patrolRecords = task ? [{
-        id: task.id, inspectionTaskNo: task.number, executor: task.executor, hazardCount: task.hazardCount,
-        inspectionDate: task.executed,
-      }] : []
-      const controlPoints = controlTexts.slice(0, controlTotal).map((content, pointIndex) => ({
-        id: id + '-cp-' + (pointIndex + 1), content, done: pointIndex < controlImplemented,
-        classification: pointIndex < 3 ? '施工准备' : '现场安全管控',
-      }))
-      const superMajor = index < project.superMajor
-      engineering.push({
-        id, projectId: project.id, name, category, superMajor, status: '在施', parts, overdue,
-        plannedStart, plannedEnd, subcontractor, responsible,
-        description: `${category}施工，共 ${parts.length} 个施工部位`,
-        progress, controlImplemented, controlTotal, workState: '在施', controlPoints, patrolRecords,
-        ledger: {
-          name, categoryName: category, isSuperMajor: superMajor ? '是' : '否',
-          overview: `${name}包含主体及附属施工区段，按专项方案组织施工和分阶段验收。`,
-          description: `${category}，重点管控施工条件、现场防护及验收。`,
-          subcontractor, responsible, source: { plannedStart, plannedEnd }, parts,
-        },
-      })
-      if (overdue) alerts.push({
-        id: id + '-alert', projectId: project.id, name, part: part.name, kind: '工程验收',
-        content: '施工部位超过计划完工时间仍未完成危大工程验收', time: DEMO_DATE + ' 08:00:00', status: '待处理',
+      const [category, content, measures] = majorWorkDetails[(index + projectIndex) % majorWorkDetails.length]
+      const [start, end] = workShifts[(projectIndex * 2 + index) % workShifts.length]
+      const overnight = index === 0 && projectIndex === 0
+      rawWork.push({
+        id: ['DEMO-MAJOR', projectIndex + 1, index + 1].join('-'),
+        projectId: project.id, projectName: project.label, contractor: '示例施工单位 ' + (index % 3 + 1),
+        reportDate: overnight ? day(26) : DEMO_DATE,
+        majorProjectCategory: category, majorWorkContent: content + ' · ' + (index + 1) + ' 号作业面',
+        majorStartTime: overnight ? day(26) + ' 22:00' : DEMO_DATE + ' ' + start,
+        majorEndTime: DEMO_DATE + ' ' + (overnight ? '02:00' : end),
+        majorOwnerSafetyManager: '陈工/138****0101',
+        majorContractorSafetyManager: '刘工/139****0102,赵工/137****0103',
+        majorSupervisorSafetyManager: index % 3 ? '周工/136****0104' : '',
+        majorControlMeasures: measures, source: ['manual', 'import', 'seed'][index % 3],
       })
     }
 
+  }
+
+  // 危大信息统计补充 4 个项目示例，凑齐 10 个项目用于横向滚动展示。
+  for (const [extraIndex, project] of additionalWorkProjects.slice(0, 4).entries()) {
+    const count = 2 + (extraIndex % 3)
+    for (let index = 0; index < count; index++) {
+      const [category, content, measures] = majorWorkDetails[(extraIndex + index) % majorWorkDetails.length]
+      const [start, end] = workShifts[(extraIndex * 2 + index) % workShifts.length]
+      rawWork.push({
+        id: ['DEMO-MAJOR-EXTRA', extraIndex + 1, index + 1].join('-'),
+        projectId: project.id, projectName: project.label, contractor: '示例施工单位 ' + (index % 3 + 1),
+        reportDate: DEMO_DATE,
+        majorProjectCategory: category, majorWorkContent: content + ' · ' + (index + 1) + ' 号作业面',
+        majorStartTime: DEMO_DATE + ' ' + start,
+        majorEndTime: DEMO_DATE + ' ' + end,
+        majorOwnerSafetyManager: '陈工/138****0101',
+        majorContractorSafetyManager: '刘工/139****0102,赵工/137****0103',
+        majorSupervisorSafetyManager: index % 3 ? '周工/136****0104' : '',
+        majorControlMeasures: measures, source: ['manual', 'import', 'seed'][index % 3],
+      })
+    }
   }
 
   for (const [projectIndex, project] of [...scenarios, ...additionalWorkProjects].entries()) {
@@ -369,7 +294,7 @@ export function createDemoDashboard() {
   }
 
   return {
-    demo: true, projects, tasks, hazards, rawWork, engineering, alerts, coverage: [], results: [], batches: [],
+    demo: true, projects, tasks, hazards, rawWork, coverage: [], results: [], batches: [],
     workProjectIds: new Map(rawWork.map(row => [row.id, row.projectId])),
     assessment: DEMO_ASSESSMENT ? buildDemoAssessment(DEMO_ASSESSMENT.id) : [],
   }

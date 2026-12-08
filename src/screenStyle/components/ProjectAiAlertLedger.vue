@@ -76,14 +76,14 @@ function reset() {
     <div class="hd-table-wrap hd-ai-table-wrap" role="region" tabindex="0" aria-label="AI 预警台账">
       <table class="hd-ai-ledger-table">
         <colgroup>
-          <col style="width: 46px">
+          <col style="width: var(--hd-ai-col-index, 46px)">
           <col v-if="showProject" style="width: 108px">
-          <col style="width: 82px">
-          <col style="width: 144px">
-          <col style="width: 104px">
+          <col style="width: var(--hd-ai-col-snapshot, 82px)">
+          <col style="width: var(--hd-ai-col-time, 144px)">
+          <col style="width: var(--hd-ai-col-type, 104px)">
           <col>
-          <col style="width: 144px">
-          <col style="width: 84px">
+          <col style="width: var(--hd-ai-col-location, 144px)">
+          <col style="width: var(--hd-ai-col-status, 84px)">
         </colgroup>
         <thead><tr>
           <th scope="col">序号</th>

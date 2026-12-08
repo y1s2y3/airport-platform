@@ -1,0 +1,31 @@
+<svg preserveAspectRatio='none' overflow='visible' style='display: block;' width='22.7674' height='136.433' viewBox='0 0 22.7674 136.433' fill='none' xmlns='http://www.w3.org/2000/svg'>
+<g id='&#230;&#146;&#146;&#231;&#130;&#185;'>
+<g id='Ellipse 300' filter='url(#filter0_f_0_12)'>
+<ellipse cx='11.5135' cy='124.954' rx='4.66446' ry='4.68306' fill='#FEF1B5'/>
+</g>
+<g id='Group 643'>
+<path id='Vector 132' d='M11.195 2.47101L11.195 122.546' stroke-width='4.94202' stroke-linecap='round' stroke='url(#paint0_linear_0_12)'/>
+<ellipse id='Ellipse 302' opacity='0.5' cx='11.2622' cy='125.126' rx='11.2622' ry='11.3071' fill='url(#paint1_linear_0_12)'/>
+<ellipse id='Ellipse 301' cx='11.5103' cy='124.954' rx='4.66446' ry='4.68306' fill='url(#paint2_linear_0_12)'/>
+</g>
+</g>
+<defs>
+<filter id='filter0_f_0_12' x='0.259726' y='113.681' width='22.5076' height='22.5448' filterUnits='userSpaceOnUse' color-interpolation-filters='sRGB'>
+<feFlood flood-opacity='0' result='BackgroundImageFix'/>
+<feBlend mode='normal' in='SourceGraphic' in2='BackgroundImageFix' result='shape'/>
+<feGaussianBlur stdDeviation='3.29468' result='effect1_foregroundBlur_0_12'/>
+</filter>
+<linearGradient id='paint0_linear_0_12' x1='11.695' y1='-6.81917' x2='11.695' y2='122.546' gradientUnits='userSpaceOnUse'>
+<stop stop-color='#FFFE04' stop-opacity='0'/>
+<stop offset='1' stop-color='#FFC644'/>
+</linearGradient>
+<linearGradient id='paint1_linear_0_12' x1='11.2622' y1='113.819' x2='11.2622' y2='136.433' gradientUnits='userSpaceOnUse'>
+<stop offset='0.348291' stop-color='#FEF1B5'/>
+<stop offset='0.915875' stop-color='#FEF1B5' stop-opacity='0'/>
+</linearGradient>
+<linearGradient id='paint2_linear_0_12' x1='9.4217' y1='120.258' x2='11.5261' y2='129.633' gradientUnits='userSpaceOnUse'>
+<stop offset='0.185' stop-color='white'/>
+<stop offset='1' stop-color='#E3A721'/>
+</linearGradient>
+</defs>
+</svg>

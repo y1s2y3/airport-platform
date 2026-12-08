@@ -44,6 +44,13 @@ export function provideDashboardCountProgress(isActive) {
 }
 
 export function useDashboardPointRotation(map, isPaused, advance) {
+  return useDashboardRotation(
+    () => isPaused() || map.value?.querySelector('.hd-pin:hover, .hd-point-card:hover, :focus-visible'),
+    advance,
+  )
+}
+
+export function useDashboardRotation(isPaused, advance) {
   let timer
   let nextPointAt
   const holdPoint = () => { nextPointAt = performance.now() + 8000 }
@@ -52,7 +59,6 @@ export function useDashboardPointRotation(map, isPaused, advance) {
     holdPoint()
     timer = setInterval(() => {
       if (performance.now() < nextPointAt || isPaused() || !canAnimateDashboard()) return
-      if (map.value?.querySelector('.hd-pin:hover, .hd-point-card:hover, :focus-visible')) return
       advance()
       holdPoint()
     }, 500)

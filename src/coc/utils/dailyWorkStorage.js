@@ -445,7 +445,13 @@ export function matchMajorWorkProject(recordProjectName, projectName) {
   return a === b || a.includes(b) || b.includes(a)
 }
 
-function toMajorWorkRegisterItem(record) {
+const majorWorkSources = { manual: '手动', import: '导入', seed: '线下模板' }
+
+export function majorWorkRegisterSourceLabel(source) {
+  return majorWorkSources[source] || source || '--'
+}
+
+export function toMajorWorkRegisterItem(record) {
   const cls = classifyDailyWorkRecord(record)
   const overview = deriveDangerWorkStatus(record.majorStartTime, record.majorEndTime)
   return {

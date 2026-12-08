@@ -7,15 +7,12 @@ import { isHazardSamplingIndicatorVisible, SHOW_HAZARD_SAMPLING } from '../confi
 import { eligible, ensureSamplingExamples, parentSamplingTask, sampling, taskProgress } from '../mock/hazardSampling.js'
 import { getHazardIssueProjectOptions, getHazardIssueRows } from '../utils/hazardIssueSummary.js'
 import {
-  ensureDailyWorkSeed, getDailyWorkRecords, toDangerWorkListItem,
+  ensureDailyWorkSeed, getDailyWorkRecords, toDangerWorkListItem, toMajorWorkRegisterItem,
 } from '../coc/utils/dailyWorkStorage.js'
 import { buildDailyWorkExportRecords } from '../coc/utils/dailyWorkExport.js'
-import { DANGER_WORK_CATEGORY_OPTIONS } from '../coc/config/dailyWorkSchema.js'
+import { DANGER_WORK_CATEGORY_OPTIONS, MAJOR_PROJECT_CATEGORY_OPTIONS } from '../coc/config/dailyWorkSchema.js'
+import { formatTimeRange } from '../coc/utils/dailyWorkClassifier.js'
 import { processChartColors } from './stackedBarColors.js'
-import {
-  buildLedgerRows, getCalendarAlerts, getLedgerControlPointChecklist, getLedgerPatrolRecords,
-  getLedgerStatus, getMajorHazardData,
-} from '../utils/majorHazardManualStorage.js'
 import { buildRanking, getRankingGrades, listPeriodGroups } from '../mock/assessmentScore.js'
 
 export const TIME_ZONE = 'Asia/Shanghai'
@@ -58,6 +55,7 @@ const workCategoryColors = new Map([
 ])
 
 const plotColors = ['#e68b77', '#55b698', '#718fdc', '#d9b16c', '#af94d0', '#96a1b5', '#63b9d7', '#a8bac9']
+const majorCategoryColors = ['#57c7ff', '#ffc47c', '#5de4b5', '#a99cff', '#f3a1b9']
 // 大屏按后台「8 类作业类别」统计：7 个危险作业类别 + 其他。
 const workCategories = [...DANGER_WORK_CATEGORY_OPTIONS.filter(label => label !== '不涉及危险作业'), '其他']
 export function workColor(index) {
@@ -287,41 +285,7 @@ export function loadDashboard(today) {
   const rawWork = getDailyWorkRecords()
   const workProjectIds = new Map(rawWork.map(row => [row.id, projectId(row.projectId, row.projectName)]))
 
-  const engineering = []
-  const alerts = []
-  for (const project of masterProjects) {
-    const data = getMajorHazardData(project.id)
-    const ledgers = buildLedgerRows(data)
-    for (const row of ledgers) {
-      const parts = (row.parts || []).map(part => {
-        const acceptance = part.process?.acceptance
-        const accepted = acceptance?.status === '已完成' && acceptance.result === '合格'
-        return {
-          id: part.id, name: part.name || part.wbsPath, due: dayKey(part.plannedEndDate),
-          acceptance: accepted ? '合格' : acceptance?.result || acceptance?.status || '待验收',
-          overdue: Boolean(part.plannedEndDate && dayKey(part.plannedEndDate) < today && !accepted),
-        }
-      })
-      engineering.push({
-        id: project.id + ':' + (row.sourceId || row.id), projectId: project.id, name: row.name,
-        category: row.categoryName, superMajor: row.isSuperMajor === '是',
-        status: getLedgerStatus(row), parts, overdue: parts.some(part => part.overdue),
-        ledger: row,
-        patrolRecords: getLedgerPatrolRecords(row),
-        controlPoints: getLedgerControlPointChecklist(data, row),
-      })
-    }
-    const uniqueAlerts = new Map(getCalendarAlerts(project.id, data, ledgers).map(row => [row.id, row]))
-    for (const row of uniqueAlerts.values()) {
-      alerts.push({
-        id: project.id + ':' + row.id, projectId: project.id, name: row.ledgerName,
-        part: row.part?.name || row.part?.wbsPath, kind: row.type,
-        content: row.content, time: displayTime(row.occurredAt), status: row.status,
-      })
-    }
-  }
-
-  return { projects, tasks, hazards, coverage, results, batches, rawWork, workProjectIds, engineering, alerts }
+  return { projects, tasks, hazards, coverage, results, batches, rawWork, workProjectIds }
 }
 
 export function getWorkRows(data, date) {
@@ -352,17 +316,45 @@ export function groupProjects(rows, projects) {
   return [...groups.values()]
 }
 
-export function getWorkGroups(rows, projects) {
-  const categories = [...new Set([...workCategories, ...rows.map(row => row.category)])]
+export function getWorkGroups(rows, projects, orderedCategories = workCategories, colors = workCategoryColors) {
+  const categories = [...new Set([...orderedCategories, ...rows.map(row => row.category)])]
   const groups = groupProjects(rows, projects).map(group => ({
     ...group,
-    counts: categories.map(label => ({
+    counts: categories.map((label, index) => ({
       label, value: group.rows.filter(row => row.category === label).length,
-      color: workCategoryColors.get(label) || workColor(workCategories.length + categories.indexOf(label)),
+      color: colors.get(label) || workColor(orderedCategories.length + index),
     })),
     total: group.rows.length,
   })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'zh-CN'))
   return { categories, groups }
+}
+
+export function getMajorWorkRows(data, date) {
+  const selected = buildDailyWorkExportRecords(data.rawWork, { reportDate: date, sheet: 'major' })
+  return [...new Map(selected.map(row => [row.id, row])).values()].map(raw => {
+    const row = toMajorWorkRegisterItem(raw)
+    const crossesMidnight = dayKey(row.startTime) !== dayKey(row.endTime)
+    return {
+      id: row.id, projectId: data.workProjectIds.get(row.id) || row.projectId, projectName: row.projectName,
+      category: String(row.category || '').trim() || '未分类',
+      contractor: row.contractor, content: row.workContent, measures: row.measures,
+      time: crossesMidnight ? displayTime(row.startTime) + ' 至 ' + displayTime(row.endTime) : formatTimeRange(row.startTime, row.endTime),
+      startTime: row.startTime,
+    }
+  }).sort((a, b) => b.startTime.localeCompare(a.startTime))
+}
+
+export function getMajorOverview(data, date) {
+  const rows = getMajorWorkRows(data, date)
+  const present = new Set(rows.map(row => row.category))
+  const categoryOrder = MAJOR_PROJECT_CATEGORY_OPTIONS.filter(category => present.has(category))
+  const colors = new Map(MAJOR_PROJECT_CATEGORY_OPTIONS.map((label, index) => [label, majorCategoryColors[index]]))
+  const { groups, categories } = getWorkGroups(rows, data.projects, categoryOrder, colors)
+  const projects = groups.map(group => ({
+    id: group.id, label: group.name, total: group.total,
+    segments: group.counts.map(item => ({ ...item, id: item.label })),
+  }))
+  return { rows, projects, categories, legend: projects[0]?.segments || [] }
 }
 
 export const safetyInspectionCategories = ['安全', '其他']
@@ -409,31 +401,6 @@ export function getHazardCategoryGroups(rows) {
     total: group.rows.length,
   })).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'zh-CN'))
   return { levels, groups }
-}
-
-export function getMajorOverview(data) {
-  const engineering = [...new Map(data.engineering.map(row => [row.id, row])).values()]
-  const alerts = [...new Map(data.alerts.map(row => [row.id, row])).values()]
-  const active = engineering.filter(row => row.status === '在施')
-  const superMajor = active.filter(row => row.superMajor)
-  const overdue = engineering.filter(row => row.overdue)
-  const pendingAlerts = alerts.filter(row => !['已关闭', '已处理'].includes(row.status))
-  const projects = new Map([...data.projects].map(([id, project]) => [
-    id, { id, name: project.label, active: 0, superMajor: 0, pendingAlerts: 0 },
-  ]))
-
-  for (const [key, rows] of Object.entries({ active, superMajor, pendingAlerts })) {
-    for (const group of groupProjects(rows, data.projects)) {
-      if (!projects.has(group.id)) {
-        projects.set(group.id, { id: group.id, name: group.name, active: 0, superMajor: 0, pendingAlerts: 0 })
-      }
-      projects.get(group.id)[key] = group.rows.length
-    }
-  }
-  const rankedProjects = [...projects.values()].sort((a, b) =>
-    b.active - a.active || b.superMajor - a.superMajor || b.pendingAlerts - a.pendingAlerts
-      || a.name.localeCompare(b.name, 'zh-CN'))
-  return { active, superMajor, overdue, pendingAlerts, projects: rankedProjects }
 }
 
 export function assessmentPeriods() {

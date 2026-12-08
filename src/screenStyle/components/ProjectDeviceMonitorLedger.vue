@@ -8,13 +8,20 @@ const props = defineProps({
   device: { type: Object, required: true },
   today: { type: String, required: true },
   major: Boolean,
+  compact: Boolean,
+  records: { type: Array, default: null },
 })
+const emit = defineEmits(['filtered'])
 
-const rows = computed(() => props.major
+const rows = computed(() => props.records ?? (props.major
   ? getMajorDeviceMonitorRecords(props.device, props.today)
-  : getMachineMonitorRecords(props.device, props.today))
-const columns = computed(() => props.major ? getMajorMonitorColumns(props.device.type) : getMonitorColumns(props.device.type))
+  : getMachineMonitorRecords(props.device, props.today)))
 const timeKey = computed(() => props.major ? 'collectTime' : 'pushTime')
+const columns = computed(() => {
+  const definitions = props.major ? getMajorMonitorColumns(props.device.type) : getMonitorColumns(props.device.type)
+  if (!props.compact) return definitions
+  return [...definitions.filter(column => column.key === timeKey.value), ...definitions.filter(column => column.key !== timeKey.value)]
+})
 const timeLabel = computed(() => props.major ? '采集' : '推送')
 const hasPilePoint = computed(() => columns.value.some(column => column.key === 'pilePoint'))
 const pilePoints = computed(() => [...new Set(rows.value.map(row => row.pilePoint).filter(Boolean))])
@@ -38,6 +45,7 @@ const pages = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageS
 watch([timeFrom, timeTo, pilePoint], () => { page.value = 1 })
 watch(pageSize, () => { page.value = 1 })
 watch(pages, count => { page.value = Math.min(page.value, count) })
+watch(filtered, value => emit('filtered', value), { immediate: true })
 
 function reset() {
   timeFrom.value = '00:00'
@@ -66,19 +74,19 @@ function reset() {
       <table>
         <thead><tr>
           <th scope="col">序号</th>
-          <th v-if="major" scope="col">监测区域</th>
-          <th v-if="major" scope="col">监测点</th>
-          <th scope="col">设备名称</th>
-          <th scope="col">设备SN</th>
+          <th v-if="major && !compact" scope="col">监测区域</th>
+          <th v-if="major && !compact" scope="col">监测点</th>
+          <th v-if="!compact" scope="col">设备名称</th>
+          <th v-if="!compact" scope="col">设备SN</th>
           <th v-for="column in columns" :key="column.key" scope="col">{{ column.label }}</th>
         </tr></thead>
         <tbody>
           <tr v-for="(row, index) in pageRows" :key="row.id">
             <td>{{ (page - 1) * pageSize + index + 1 }}</td>
-            <td v-if="major">{{ row.regionName || '—' }}</td>
-            <td v-if="major">{{ row.pointName || '—' }}</td>
-            <td>{{ row.deviceName || '—' }}</td>
-            <td>{{ row.deviceSN || '—' }}</td>
+            <td v-if="major && !compact">{{ row.regionName || '—' }}</td>
+            <td v-if="major && !compact">{{ row.pointName || '—' }}</td>
+            <td v-if="!compact">{{ row.deviceName || '—' }}</td>
+            <td v-if="!compact">{{ row.deviceSN || '—' }}</td>
             <td v-for="column in columns" :key="column.key">{{ row[column.key] ?? '—' }}</td>
           </tr>
         </tbody>
