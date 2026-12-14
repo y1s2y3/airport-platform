@@ -1,9 +1,15 @@
 import { projectTree, getProjectLabel } from './laborRealName.js'
-import { findProjectById } from './projectBasicInfo.js'
+import { findProjectById, getProjectSelectOptions } from './projectBasicInfo.js'
 import { nowStr } from '../utils/datetime.js'
 import { notifyBizAlertDisposed } from './warningCenterBizHook.js'
+import {
+  findPitAlert, getPitIndicator, getPitSite, listPitAlerts, listPitRecords, makePitId, savedPitDevices,
+  savePitSite, updatePitAlert,
+} from './deepFoundationPit.js'
 
 export { projectTree, getProjectLabel }
+
+export const pitDeviceType = '深基坑监测设备'
 
 // ==================== 数据模型 ====================
 // 监测区域 → 监测点 → 设备 → 监测指标 → 监测数据
@@ -56,7 +62,7 @@ function seedProject(projectId) {
   const seed = Number(projectId.replace(/\D/g, '')) || 0
   const types = ['pit', 'subway', 'formwork']
   const typeLabels = { pit: '深基坑', subway: '地铁铁路', formwork: '高支模' }
-  const newDeviceTypes = { pit: '深基坑监测设备', subway: '地铁铁路安全监管监测设备', formwork: '高支模监测设备' }
+  const newDeviceTypes = { pit: pitDeviceType, subway: '地铁铁路安全监管监测设备', formwork: '高支模监测设备' }
   const deviceStatusOpts = ['已进场', '已安装', '使用中', '已拆除', '已退场']
   const projectName = (findProjectById(projectId)?.shortName || getProjectLabel(projectId) || '当前项目').replace(/工程$/, '')
 
@@ -70,19 +76,19 @@ function seedProject(projectId) {
     const regionCount = 2 + (seed % 3)
 
     for (let ri = 0; ri < regionCount; ri++) {
-      const regionId = uid('reg')
+      const regionId = hazardType === 'pit' ? `reg-pit-${projectId}-${ri}` : uid('reg')
       const regionName = regions[ri % regions.length]
       DB.regions.push({ id: regionId, projectId, hazardType, name: regionName })
 
       const pointCount = 2 + (seed % 2)
       for (let pi = 0; pi < pointCount; pi++) {
-        const pointId = uid('pt')
+        const pointId = hazardType === 'pit' ? `pt-pit-${projectId}-${ri}-${pi}` : uid('pt')
         const pointPrefixes = { pit: 'SJK', subway: 'DTBH', formwork: 'GZM' }
         const pointName = `${pointPrefixes[hazardType]}${String(ri + 1).padStart(2, '0')}${String(pi + 1).padStart(2, '0')}`
         DB.points.push({ id: pointId, regionId, name: pointName })
 
         // 每个测点绑定1台设备（多指标集成）
-        const deviceId = uid('dev')
+        const deviceId = hazardType === 'pit' ? `dev-pit-${projectId}-${ri}-${pi}` : uid('dev')
         const deviceName = `${typeLabels[hazardType]}${regionName.slice(-2)}监测设备-${String(pi + 1).padStart(2, '0')}`
         const online = (seed + ri + pi) % 4 !== 0
         const today = new Date()
@@ -133,6 +139,42 @@ function seedProject(projectId) {
       }
     }
   })
+
+  const firstPitRegion = DB.regions.find((region) => region.projectId === projectId && region.hazardType === 'pit')
+  if (projectId === 'p-000' && firstPitRegion) {
+    const examples = [
+      ['D-示例', ['surface']], ['S-示例', ['water']], ['X-示例', ['inclinometer']],
+      ['W-示例', ['topHorizontal', 'topSettlement']], ['Z-示例', ['brace']], ['L-示例', ['column']],
+    ]
+    for (const [name, codes] of examples) {
+      DB.points.push({
+        id: `pit-example-${name}`, regionId: firstPitRegion.id, name, example: true,
+        monitoringItems: codes.map((code) => ({ code, source: 'thirdParty', templateId: '' })),
+      })
+    }
+  }
+  const saved = getPitSite(projectId)
+  if (saved) {
+    const previousRegions = new Set(DB.regions.filter((region) => region.projectId === projectId && region.hazardType === 'pit').map((region) => region.id))
+    DB.regions = [...DB.regions.filter((region) => !previousRegions.has(region.id)), ...structuredClone(saved.regions)]
+    DB.points = [...DB.points.filter((point) => !previousRegions.has(point.regionId)), ...structuredClone(saved.points)]
+    DB.devices = DB.devices.filter((device) =>
+      device.projectId !== projectId || !previousRegions.has(device.regionId) || saved.bindings[device.id])
+    for (const device of DB.devices.filter((item) => item.projectId === projectId && previousRegions.has(item.regionId))) {
+      Object.assign(device, structuredClone(saved.bindings[device.id]))
+    }
+    // 演示设备的随机 ID 无法通过原始种子重建，按保存的绑定恢复。
+    const known = new Set(DB.devices.map((device) => device.id))
+    for (const device of Object.values(saved.bindings)) {
+      if (!known.has(device.id)) DB.devices.push(structuredClone(device))
+    }
+    for (const device of structuredClone(saved.extraDevices || [])) {
+      const index = DB.devices.findIndex((item) => item.projectId === projectId &&
+        (item.id === device.id || (device.originalDevice && item.deviceNo === device.originalDevice.deviceNo && item.deviceType === device.originalDevice.deviceType)))
+      if (index === -1) DB.devices.push(device)
+      else DB.devices[index] = device
+    }
+  }
 }
 
 // ----- 公共 API -----
@@ -143,19 +185,18 @@ export function ensureSeeded(projectId) {
 
 export function getRegions(projectId, hazardType) {
   ensureSeeded(projectId)
-  return DB.regions.filter(r => r.projectId === projectId && r.hazardType === hazardType)
+  return DB.regions.filter(r => r.projectId === projectId && r.hazardType === hazardType && !r.inactive)
 }
 
 export function getPoints(projectId, hazardType) {
   ensureSeeded(projectId)
-  const regionIds = DB.regions.filter(r => r.projectId === projectId && r.hazardType === hazardType).map(r => r.id)
-  return DB.points.filter(p => regionIds.includes(p.regionId))
+  const regionIds = getRegions(projectId, hazardType).map(r => r.id)
+  return DB.points.filter(p => regionIds.includes(p.regionId) && !p.inactive && !p.example)
 }
 
 export function getDevices(projectId, hazardType) {
   ensureSeeded(projectId)
-  const regionIds = DB.regions.filter(r => r.projectId === projectId && r.hazardType === hazardType).map(r => r.id)
-  const pointIds = DB.points.filter(p => regionIds.includes(p.regionId)).map(p => p.id)
+  const pointIds = getPoints(projectId, hazardType).map(p => p.id)
   return DB.devices.filter(d => d.projectId === projectId && pointIds.includes(d.pointId))
 }
 
@@ -198,20 +239,32 @@ export function enrichMonitorData(data) {
 // ----- 设备管理（跨类型） -----
 export function getAllDevices(projectId) {
   ensureSeeded(projectId)
+  ensurePitDemoPoints(projectId)
   let list = DB.devices.filter(d => d.projectId === projectId)
   // 构建关联信息
-  return list.map(d => {
+  return list.map((d, index) => {
     const point = DB.points.find(p => p.id === d.pointId)
     const region = DB.regions.find(r => r.id === d.regionId)
     const regionName = region?.name || ''
     const hazardType = region?.hazardType || ''
     const hazardLabels = { pit: '深基坑', subway: '地铁铁路', formwork: '高支模' }
     const indicators = DB.indicators.filter(i => i.deviceId === d.id)
+    const rawItems = point?.monitoringItems?.filter((item) => item.source === 'device') || []
+    const monitoringItems = rawItems
+    // 台账兜底：历史种子/旧数据没有联系人和最后在线时间，补齐展示数据
+    const person = responsiblePersonOptions[index % responsiblePersonOptions.length]
+    const lastOnlineFallback = formatSampleTime(new Date(Date.now() -
+      (d.online ? (index + 1) * 3600 * 1000 : (index + 2) * 86400000)))
     return {
       ...d,
       regionName: d.regionName || regionName,
       hazardTypeLabel: hazardLabels[hazardType] || '',
       pointName: point?.name || '',
+      contact: d.contact || person.label,
+      contactPhone: d.contactPhone || person.phone,
+      lastOnlineTime: d.lastOnlineTime || lastOnlineFallback,
+      monitoringCode: monitoringItems.length === 1 ? monitoringItems[0].code : '',
+      monitoringItems,
       indicators: indicators.map(i => ({ id: i.id, name: i.name, unit: i.unit, warningThreshold: i.warningThreshold, alertThreshold: i.alertThreshold })),
     }
   })
@@ -282,39 +335,242 @@ export function emptyDeviceForm(source = {}) {
   }
 }
 
-export function saveDevice(data, isEdit) {
-  if (isEdit) {
-    const idx = DB.devices.findIndex(d => d.id === data.id)
-    if (idx !== -1) { Object.assign(DB.devices[idx], data); return DB.devices[idx] }
-  } else {
-    const now = new Date()
-    const d = {
-      id: uid('dev'), projectId: data.projectId, online: true,
-      bindTime: now.toISOString().slice(0, 10),
-      lastOnlineTime: '',
-      pointId: '',
-      ...data,
+export function saveDevice(data, isEdit, binding) {
+  const index = isEdit ? DB.devices.findIndex((item) => item.id === data.id && item.projectId === data.projectId) : -1
+  const previous = DB.devices[index]
+  if (data.deviceType === pitDeviceType || previous?.deviceType === pitDeviceType) {
+    const key = (value) => String(value || '').trim().toLowerCase()
+    if (!key(data.name) || !key(data.deviceNo)) throw new Error('请填写设备名称和设备SN')
+    const others = [...DB.devices, ...savedPitDevices()].filter((item) => item.id !== previous?.id)
+    if (key(previous?.name) !== key(data.name) && others.some((item) => item.projectId === data.projectId && key(item.name) === key(data.name))) {
+      throw new Error('当前项目已有同名设备')
     }
-    DB.devices.push(d)
-    return d
+    if (key(previous?.deviceNo) !== key(data.deviceNo) && others.some((item) => key(item.deviceNo) === key(data.deviceNo))) {
+      throw new Error('设备SN已存在')
+    }
   }
+  if (isEdit && !previous) throw new Error('设备已不存在，请刷新后重试')
+  const device = {
+    online: true, bindTime: new Date().toISOString().slice(0, 10), lastOnlineTime: '', pointId: '',
+    ...previous, ...data,
+    id: previous?.id || (data.deviceType === pitDeviceType ? 'dev-custom-pit-' + makePitId() : uid('dev')),
+  }
+  if (device.deviceType === pitDeviceType) return savePitDevice(device, index, binding)
+  if (previous?.deviceType === pitDeviceType) {
+    device.pointId = ''
+    device.regionId = ''
+  }
+  return storeMonitorDevice(device, index, previous?.deviceType === pitDeviceType || device.id.startsWith('dev-custom-pit-') || Boolean(device.originalDevice))
+}
+
+function storeMonitorDevice(device, index, persist) {
+  const previous = DB.devices[index]
+  if (previous?.pointId && previous.pointId !== device.pointId) rememberPitDevice(previous)
+  if (index < 0) DB.devices.push(device)
+  else DB.devices[index] = device
+  try {
+    if (persist) savePitProject(device.projectId)
+  } catch (error) {
+    if (index < 0) DB.devices.pop()
+    else DB.devices[index] = previous
+    throw error
+  }
+  return device
 }
 
 // ----- 区域/点管理 -----
+const pitDemoEnsured = new Set()
+const pitDemoItems = ['surface', 'water', 'column', 'inclinometer', 'brace', 'topSettlement', 'topHorizontal']
+const pitDemoPrefixes = { surface: 'D', water: 'S', column: 'L', inclinometer: 'X', brace: 'Z', topSettlement: 'W', topHorizontal: 'WH' }
+
+function ensurePitDemoPoints(projectId) {
+  if (!projectId || pitDemoEnsured.has(projectId)) return
+  ensureSeeded(projectId)
+  pitDemoEnsured.add(projectId)
+  if (getPitSite(projectId)?.demoInitialized) return
+  let regions = DB.regions.filter((region) => region.projectId === projectId && region.hazardType === 'pit' && !region.inactive)
+  if (!regions.length) {
+    const region = { id: 'reg-pit-' + makePitId(), projectId, hazardType: 'pit', name: '深基坑监测区' }
+    DB.regions.push(region)
+    regions = [region]
+  }
+  const pointByName = new Map(DB.points
+    .filter((point) => regions.some((region) => region.id === point.regionId))
+    .map((point) => [point.name, point]))
+  pitDemoItems.forEach((code, itemIndex) => {
+    const prefix = pitDemoPrefixes[code]
+    for (let n = 1; n <= 30; n += 1) {
+      const name = `${prefix}${String(n).padStart(2, '0')}`
+      const region = regions[(itemIndex + n) % regions.length]
+      let point = pointByName.get(name)
+      if (!point) {
+        point = { id: 'pt-pit-demo-' + projectId + '-' + name, regionId: region.id, name, monitoringItems: [{ code, source: 'device', templateId: '' }] }
+        DB.points.push(point)
+        pointByName.set(name, point)
+      } else {
+        // 已保存的同名点可能由用户手工绑定，不能覆盖其配置或恢复已删除的设备。
+        continue
+      }
+      if (!DB.devices.some((device) => device.projectId === projectId && device.pointId === point.id)) {
+        const person = responsiblePersonOptions[(itemIndex + n) % responsiblePersonOptions.length]
+        DB.devices.push({
+          id: 'dev-pit-demo-' + projectId + '-' + name,
+          name: `${getPitIndicator(code)?.label || code}监测设备-${String(n).padStart(2, '0')}`,
+          deviceNo: ['PIT', projectId, prefix, String(n).padStart(2, '0')].join('-'),
+          demo: true,
+          deviceType: pitDeviceType,
+          regionId: region.id,
+          pointId: point.id,
+          projectId,
+          online: (itemIndex + n) % 4 !== 0,
+          deviceStatus: '使用中',
+          bindTime: new Date(Date.now() - (n + itemIndex) * 86400000).toISOString().slice(0, 10),
+          lastOnlineTime: formatSampleTime(new Date(Date.now() - (n + itemIndex) * 3600000)),
+          contact: person.label,
+          contactPhone: person.phone,
+          remark: '',
+        })
+      }
+    }
+  })
+}
+
+export function getPitContext(projectId) {
+  if (!projectId) return { regions: [], points: [] }
+  ensureSeeded(projectId)
+  ensurePitDemoPoints(projectId)
+  const regions = DB.regions.filter((region) => region.projectId === projectId && region.hazardType === 'pit')
+  const regionById = new Map(regions.map((region) => [region.id, region]))
+  const history = new Set(listPitRecords(projectId).map((record) => record.pointId))
+  const devices = new Map(DB.devices.filter((device) => device.projectId === projectId && device.pointId)
+    .map((device) => [device.pointId, device]))
+  const points = DB.points.filter((point) => regionById.has(point.regionId)).map((point) => {
+    const device = devices.get(point.id)
+    return {
+      ...point,
+      // 示例测点对外展示为正常点号（D-示例 → D-1），不再出现“示例”字样。
+      name: point.example ? String(point.name || '').replace(/-?示例$/, '-1') : point.name,
+      regionName: regionById.get(point.regionId).name,
+      inactive: Boolean(point.inactive || (!device && !point.example && !point.monitoringItems?.some((item) => item.source === 'thirdParty'))),
+      demo: device?.demo ?? Boolean(device?.id.startsWith('dev-pit-') && device.deviceNo?.startsWith('PIT-') && !device.id.startsWith('dev-pit-' + projectId + '-')),
+      deviceId: device?.id || '', deviceName: device?.name || point.lastDeviceName || '', deviceSN: device?.deviceNo || point.lastDeviceSN || '',
+    }
+  })
+  const configured = points.filter((point) =>
+    history.has(point.id) || (!point.inactive && point.monitoringItems?.length))
+  return { regions, points: configured }
+}
+
+export function getPitRuleDevices(projectId) {
+  return projectId ? getAllDevices(projectId).filter((device) => device.deviceType === pitDeviceType && device.pointName) : []
+}
+
+function savePitDevice(device, index, { regionId, regionName = '', pointName = '', code, codes = [] } = {}) {
+  const projectId = device.projectId
+  const name = pointName.trim()
+  const typedRegionName = String(regionName || '').trim()
+  const selected = code || (Array.isArray(codes) && codes.length ? codes[0] : '')
+  if (!name || !getPitIndicator(selected)) {
+    throw new Error('请填写监测点位并选择监测项')
+  }
+  const conflict = getPitContext(projectId).points.find((point) =>
+    !point.inactive &&
+    point.name.trim().toLowerCase() === name.toLowerCase() && point.id !== device.pointId &&
+    (point.example || point.deviceId !== device.id))
+  if (conflict) throw new Error('该测点编号已在当前项目使用')
+  // 编辑时按区域 id 定位；新增时按输入的名称匹配，匹配不到则自动创建。
+  let region = regionId
+    ? getRegions(projectId, 'pit').find((item) => item.id === regionId)
+    : null
+  if (!region && typedRegionName) {
+    region = getRegions(projectId, 'pit').find((item) => item.name.trim() === typedRegionName)
+  }
+  let createdRegion = false
+  if (!region && typedRegionName) {
+    region = { id: 'reg-pit-' + makePitId(), projectId, hazardType: 'pit', name: typedRegionName }
+    DB.regions.push(region)
+    createdRegion = true
+  }
+  if (!region) {
+    const fallbackName = '未分配区域'
+    region = getRegions(projectId, 'pit').find((item) => item.name === fallbackName)
+    if (!region) {
+      region = { id: 'reg-pit-' + makePitId(), projectId, hazardType: 'pit', name: fallbackName }
+      DB.regions.push(region)
+      createdRegion = true
+    }
+  }
+  const previousPoint = getPoints(projectId, 'pit').find((item) =>
+    item.regionId === region.id && item.name.toLowerCase() === name.toLowerCase() &&
+    (item.id === device.pointId || !item.monitoringItems?.some((entry) => entry.source === 'device')))
+  if (previousPoint && DB.devices.some((item) => item.pointId === previousPoint.id && item.id !== device.id)) {
+    if (createdRegion) DB.regions.pop()
+    throw new Error('该点位已绑定其他设备')
+  }
+  const changedItem = previousPoint?.monitoringItems?.some((item) => item.source === 'device' && item.code !== selected)
+  const point = (changedItem ? null : previousPoint) || { id: 'pt-pit-' + makePitId(), regionId: region.id, name }
+  const previousItems = point.monitoringItems
+  const items = previousItems || []
+  point.monitoringItems = [
+    ...items.filter((item) => item.source !== 'device' && item.code !== selected),
+    { code: selected, source: 'device', templateId: items.find((item) => item.code === selected)?.templateId || '' },
+  ]
+  const previousDevice = DB.devices[index]
+  if (previousDevice && previousDevice.deviceType !== pitDeviceType && !device.originalDevice &&
+      !device.id.startsWith('dev-pit-') && !device.id.startsWith('dev-custom-pit-')) {
+    device.originalDevice = { deviceNo: previousDevice.deviceNo, deviceType: previousDevice.deviceType }
+  }
+  if (point !== previousPoint) DB.points.push(point)
+  if (point.id !== device.pointId) device.demo = false
+  Object.assign(device, { regionId: region.id, regionName: region.name, pointId: point.id })
+  try {
+    return storeMonitorDevice(device, index, true)
+  } catch (error) {
+    if (point === previousPoint) point.monitoringItems = previousItems
+    else DB.points.pop()
+    if (createdRegion) DB.regions.pop()
+    throw error
+  }
+}
+
+function savePitProject(projectId) {
+  const regions = DB.regions.filter((region) => region.projectId === projectId && region.hazardType === 'pit')
+  const regionIds = new Set(regions.map((region) => region.id))
+  const points = DB.points.filter((point) => regionIds.has(point.regionId))
+  const bindings = Object.fromEntries(DB.devices
+    .filter((device) => device.projectId === projectId && device.id.startsWith('dev-pit-'))
+    .map((device) => [device.id, device]))
+  const extraDevices = DB.devices.filter((device) => device.projectId === projectId && (device.id.startsWith('dev-custom-pit-') || device.originalDevice))
+  savePitSite(projectId, { regions, points, bindings, extraDevices, demoInitialized: pitDemoEnsured.has(projectId) })
+}
+
 export function addRegion(data) {
-  const r = { id: 'reg-' + Date.now(), projectId: data.projectId, hazardType: data.hazardType, name: data.name }
+  const r = { id: data.hazardType === 'pit' ? 'reg-pit-' + makePitId() : 'reg-' + Date.now(), projectId: data.projectId, hazardType: data.hazardType, name: data.name }
   DB.regions.push(r)
+  if (r.hazardType === 'pit') savePitProject(r.projectId)
   return r
 }
 
 export function updateRegion(id, data) {
   const r = DB.regions.find(r => r.id === id)
-  if (r) { Object.assign(r, data); return r }
+  if (r) {
+    Object.assign(r, data)
+    if (r.hazardType === 'pit') savePitProject(r.projectId)
+    return r
+  }
   return null
 }
 
 export function deleteRegionAndPoints(regionId) {
   const pts = DB.points.filter(p => p.regionId === regionId)
+  const region = DB.regions.find((item) => item.id === regionId)
+  if (region?.hazardType === 'pit') {
+    region.inactive = true
+    pts.forEach((point) => { point.inactive = true })
+    DB.devices.filter((device) => pts.some((point) => point.id === device.pointId)).forEach((device) => { device.pointId = '' })
+    savePitProject(region.projectId)
+    return true
+  }
   pts.forEach(p => {
     const dev = DB.devices.find(d => d.pointId === p.id)
     if (dev) dev.pointId = ''
@@ -326,28 +582,42 @@ export function deleteRegionAndPoints(regionId) {
 }
 
 export function addPoint(data) {
-  const p = { id: 'pt-' + Date.now(), regionId: data.regionId, name: data.name }
+  const region = DB.regions.find((item) => item.id === data.regionId)
+  const pit = region?.hazardType === 'pit'
+  const p = { id: pit ? 'pt-pit-' + makePitId() : 'pt-' + Date.now(), regionId: data.regionId, name: data.name }
+  if (pit) p.monitoringItems = data.monitoringItems || []
   DB.points.push(p)
   // 如果指定了设备，绑定设备
   if (data.deviceId) {
     const dev = DB.devices.find(d => d.id === data.deviceId)
-    if (dev) dev.pointId = p.id
+    if (dev) {
+      dev.pointId = p.id
+      if (pit) dev.regionId = p.regionId
+    }
   }
+  if (pit) savePitProject(region.projectId)
   return p
 }
 
 export function updatePoint(id, data) {
   const p = DB.points.find(p => p.id === id)
   if (p) {
+    const region = DB.regions.find((item) => item.id === p.regionId)
+    const pit = region?.hazardType === 'pit'
     p.name = data.name
+    if (pit && Array.isArray(data.monitoringItems)) p.monitoringItems = data.monitoringItems
     // 解绑旧设备
     const oldDev = DB.devices.find(d => d.pointId === id)
     if (oldDev) oldDev.pointId = ''
     // 绑定新设备
     if (data.deviceId) {
       const newDev = DB.devices.find(d => d.id === data.deviceId)
-      if (newDev) newDev.pointId = id
+      if (newDev) {
+        newDev.pointId = id
+        if (pit) newDev.regionId = p.regionId
+      }
     }
+    if (pit) savePitProject(region.projectId)
     return p
   }
   return null
@@ -356,14 +626,40 @@ export function updatePoint(id, data) {
 export function deletePoint(id) {
   const dev = DB.devices.find(d => d.pointId === id)
   if (dev) dev.pointId = ''
+  const point = DB.points.find((item) => item.id === id)
+  const region = DB.regions.find((item) => item.id === point?.regionId)
+  if (region?.hazardType === 'pit') {
+    point.inactive = true
+    savePitProject(region.projectId)
+    return true
+  }
   const idx = DB.points.findIndex(p => p.id === id)
   if (idx !== -1) { DB.points.splice(idx, 1); return true }
   return false
 }
 
+function rememberPitDevice(device) {
+  if (device.deviceType !== pitDeviceType) return
+  const point = DB.points.find((item) => item.id === device.pointId)
+  if (point) {
+    point.lastDeviceName = device.name
+    point.lastDeviceSN = device.deviceNo
+  }
+}
+
 export function removeDevice(id) {
   const idx = DB.devices.findIndex(d => d.id === id)
-  if (idx !== -1) { DB.devices.splice(idx, 1); return true }
+  if (idx !== -1) {
+    const [device] = DB.devices.splice(idx, 1)
+    rememberPitDevice(device)
+    try {
+      if (device.deviceType === pitDeviceType || device.id.startsWith('dev-custom-pit-') || device.originalDevice) savePitProject(device.projectId)
+    } catch (error) {
+      DB.devices.splice(idx, 0, device)
+      throw error
+    }
+    return true
+  }
   return false
 }
 
@@ -443,6 +739,7 @@ export function getAlertRecords(projectId, hazardType, filters = {}) {
   ensureAlertRecordsSeeded(projectId)
   
   let list = DB.alertRecords.filter(r => r.projectId === projectId && (!hazardType || r.hazardType === hazardType))
+  if (!hazardType || hazardType === 'pit') list.push(...listPitAlerts(projectId))
   if (filters.regionId) list = list.filter(r => r.regionId === filters.regionId)
   if (filters.level) list = list.filter(r => r.level === filters.level)
   if (filters.status) list = list.filter(r => r.status === filters.status)
@@ -461,6 +758,8 @@ function seedAlertRecords(projectId) {
     '安排技术人员现场排查，发现为施工振动干扰，已调整滤波参数，数据恢复正常。',
     '已联系设备厂商远程诊断，确认设备无异常，监测值回落至安全范围，已闭环。',
   ]
+  const pitLabels = { 水平位移: '桩（坡）顶水平位移', 竖向位移: '桩（坡）顶沉降', 水位: '地下水位', 支撑轴力: '支撑轴力' }
+  const pitMeasures = ['累计变化量', '变化速率']
 
   types.forEach((hazardType) => {
     const regionIds = DB.regions.filter(r => r.projectId === projectId && r.hazardType === hazardType).map(r => r.id)
@@ -497,9 +796,10 @@ function seedAlertRecords(projectId) {
       const timeStr = formatSampleTime(time)
 
       const rule = DB.alertRules.find(r => r.projectId === projectId && r.hazardType === hazardType && r.indicatorName === indicator?.name)
-      const alertType = rule?.name
-        ? rule.name + '预警'
-        : typeLabels[hazardType] + indicator.name + '超限预警'
+      const isPit = hazardType === 'pit'
+      const measure = isPit ? pitMeasures[i % pitMeasures.length] : ''
+      const indicatorLabel = isPit ? (pitLabels[indicator.name] || indicator.name) : indicator.name
+      const alertType = typeLabels[hazardType] + '预警'
 
       const currentValue = +Math.max(
         m.value,
@@ -507,9 +807,9 @@ function seedAlertRecords(projectId) {
       ).toFixed(1)
       const exceedPct = ((currentValue / indicator.alertThreshold - 1) * 100).toFixed(0)
       const details = [
-        indicator.name + '当前值' + currentValue + indicator.unit + '，超过预警阈值' + indicator.alertThreshold + indicator.unit + '（超限' + exceedPct + '%），请立即安排人员现场核实处置。',
-        indicator.name + '监测数据异常，当前读数' + currentValue + indicator.unit + '（阈值' + indicator.alertThreshold + indicator.unit + '），可能原因为施工扰动或传感器异常，建议现场复核。',
-        '预警：' + indicator.name + '达到' + currentValue + indicator.unit + '，超过预警阈值' + indicator.alertThreshold + indicator.unit + '，请关注趋势变化，必要时采取加固措施。',
+        indicatorLabel + '当前值' + currentValue + indicator.unit + '，超过预警阈值' + indicator.alertThreshold + indicator.unit + '（超限' + exceedPct + '%），请立即安排人员现场核实处置。',
+        indicatorLabel + '监测数据异常，当前读数' + currentValue + indicator.unit + '（阈值' + indicator.alertThreshold + indicator.unit + '），可能原因为施工扰动或传感器异常，建议现场复核。',
+        '预警：' + indicatorLabel + '达到' + currentValue + indicator.unit + '，超过预警阈值' + indicator.alertThreshold + indicator.unit + '，请关注趋势变化，必要时采取加固措施。',
       ]
 
       const images = !isHandled ? ['现场照片_001.jpg', '仪表读数_001.jpg'] : []
@@ -521,10 +821,11 @@ function seedAlertRecords(projectId) {
         regionId: m.regionId,
         point: point?.name || '',
         deviceName: device?.name || '',
-        indicatorName: indicator?.name || '',
+        indicatorName: isPit ? `${indicatorLabel}·${measure}` : indicator.name,
+        measure,
         currentValue,
         threshold: indicator.alertThreshold,
-        unit: indicator.unit || '',
+        unit: measure === '变化速率' ? indicator.unit + '/d' : indicator.unit || '',
         level: levels[i % levels.length],
         detail: details[i % details.length],
         time: timeStr,
@@ -563,18 +864,22 @@ function getLatestMonitorData(projectId, hazardType) {
 }
 
 export function handleAlertRecord(id, { result = '已处置', content, attachments = [], handler } = {}) {
-  const rec = DB.alertRecords.find((r) => r.id === id)
+  const pit = findPitAlert(id)
+  const rec = pit || DB.alertRecords.find((r) => r.id === id)
   if (!rec || rec.status === '已处置') return false
   if (!['已处置', '误报'].includes(result)) return false
   const fileNames = attachments.map((file) => typeof file === 'string' ? file : file?.name || '').filter(Boolean)
-  rec.status = '已处置'
-  rec.handlingResult = result
-  rec.handlingContent = content || ''
-  rec.handlingTime = nowStr()
-  rec.handlingAttachments = fileNames
-  rec.handler = handler || rec.handler || '张明'
+  const updates = {
+    status: '已处置', handlingResult: result, handlingContent: content || '',
+    handlingTime: nowStr(), handlingAttachments: fileNames, handler: handler || rec.handler || '张明',
+  }
+  if (pit) {
+    if (!updatePitAlert(pit, updates)) return false
+  } else {
+    Object.assign(rec, updates)
+  }
   notifyBizAlertDisposed('major', id, {
-    operator: rec.handler,
+    operator: updates.handler,
     disposalResult: result,
     disposalNote: content || '',
     attachments: fileNames,
@@ -598,18 +903,19 @@ export function ensureWcDemoMajorAlert() {
       projectId: 'p-000',
       hazardType: 'pit',
       ruleId: '',
-      alertType: '深基坑水平位移超限预警',
+      alertType: '深基坑预警',
       region: '基坑东侧',
       regionId: '',
       point: 'JC-03',
       deviceName: '位移监测点 JC-03',
-      indicatorName: '水平位移',
+      indicatorName: '桩（坡）顶水平位移·累计变化量',
+      measure: '累计变化量',
       currentValue: 18.5,
       threshold: 15,
       unit: 'mm',
       level: '重大预警',
       detail:
-        '深基坑水平位移超限：基坑东侧监测点当前数值超过预警阈值，请立即安排人员现场核实处置。',
+        '深基坑桩（坡）顶水平位移累计变化量超限：基坑东侧监测点当前数值超过预警阈值，请立即安排人员现场核实处置。',
       time: '2026-08-21 08:56:42',
       status: '未处置',
       handler: '',
@@ -626,7 +932,7 @@ export function ensureWcDemoMajorAlert() {
 }
 
 export function getMajorAlertById(id) {
-  return DB.alertRecords.find((r) => String(r.id) === String(id)) || null
+  return findPitAlert(id) || DB.alertRecords.find((r) => String(r.id) === String(id)) || null
 }
 
 // ----- 统计 -----
@@ -645,12 +951,18 @@ const projectInfo = [
 ]
 
 export function getHQProjectStats(hazardType) {
-  return projectInfo.map(p => {
+  const projects = hazardType === 'pit'
+    ? getProjectSelectOptions().map((item) => ({ id: item.id, label: item.shortName || item.name }))
+    : projectInfo
+  return projects.map(p => {
     const regions = getRegions(p.id, hazardType)
-    const points = getPoints(p.id, hazardType)
-    const devices = getDevices(p.id, hazardType)
+    const points = hazardType === 'pit'
+      ? getPitContext(p.id).points.filter((point) => !point.inactive)
+      : getPoints(p.id, hazardType)
+    const activeIds = new Set(points.map((point) => point.id))
+    const devices = DB.devices.filter((device) => device.projectId === p.id && activeIds.has(device.pointId))
     // 获取今日告警数（当天）
-    const today = new Date().toISOString().slice(0, 10)
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
     const allAlerts = getAlertRecords(p.id, hazardType, {})
     const todayAlerts = allAlerts.filter(a => a.time && a.time.startsWith(today))
     const pendingAlerts = allAlerts.filter(a => a.status === '未处置')
@@ -660,6 +972,8 @@ export function getHQProjectStats(hazardType) {
       regionCount: regions.length,
       pointCount: points.length,
       deviceCount: devices.length,
+      onlineDeviceCount: devices.filter(d => d.online).length,
+      alertCount: allAlerts.length,
       todayAlertCount: todayAlerts.length,
       pendingAlertCount: pendingAlerts.length,
     }

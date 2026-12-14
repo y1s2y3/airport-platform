@@ -17,6 +17,15 @@ export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
  */
 export const VERSION_CHANGELOG = [
   {
+    version: 'v3.1.1.35',
+    date: '2026-12-14',
+    highlights: [
+      '深基坑监管区分指挥部汇总和项目监测台账，支持监测项表格、趋势图和深度剖面。',
+      '深基坑设备绑定增加监测项和点位，完善设备与批次校验及历史记录。',
+      '深基坑支持按项目配置累计变化量和变化速率预警，并完善预警记录展示。',
+    ],
+  },
+  {
     version: APP_VERSION,
     date: '2026-12-04',
     highlights: [

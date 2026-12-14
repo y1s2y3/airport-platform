@@ -1,15 +1,19 @@
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useLaborProjectScope } from '../../composables/useCurrentProject'
 import { projectTree } from '../../mock/laborRealName.js'
+import { getPitRuleDevices } from '../../mock/majorHazard'
+import { listPitAlertRules, pitAlertType, removePitAlertRule } from '../../mock/deepFoundationPit'
 
 const router = useRouter()
-const { isHqSelected, treeProjectId, onTreeNodeClick: _treeClick } = useLaborProjectScope()
+const route = useRoute()
+const { isHqSelected, treeProjectId, scopeProjectId, onTreeNodeClick: _treeClick } = useLaborProjectScope()
 const treeSearch = ref('')
 const localProjectId = ref('')
+const ruleRevision = ref(0)
 
 function handleTreeNodeClick(data) {
   if (data.id === 'hq') { localProjectId.value = ''; treeProjectId.value = data.id }
@@ -27,7 +31,7 @@ const treeDataWithCount = computed(() => {
   return [{ ...root, label: treeSearch.value ? '搜索结果' : root.label, children }]
 })
 
-const alertTypeOptions = ['塔吊预警', '升降机预警', '桩基预警', '复合地基预警', '高支模监测', '深基坑监测']
+const alertTypeOptions = ['塔吊预警', '升降机预警', '桩基预警', '复合地基预警', '高支模监测', pitAlertType]
 
 const configData = ref([
   {
@@ -87,9 +91,27 @@ const configData = ref([
 ])
 
 const filterForm = reactive({ keyword: '', alertType: '' })
+watch(() => route.fullPath, () => {
+  ruleRevision.value++
+  if (route.query.pitThresholds === '1') filterForm.alertType = pitAlertType
+}, { immediate: true })
+
+const pitRuleRows = computed(() => {
+  void ruleRevision.value
+  const projectId = scopeProjectId.value
+  if (!projectId) return []
+  const devices = getPitRuleDevices(projectId)
+  const names = new Map(devices.map((device) => [device.id, device.name]))
+  return listPitAlertRules(projectId, devices).map((rule) => ({
+    ruleId: rule.id, deviceScoped: !rule.applyAll, alertType: pitAlertType, project_id: projectId,
+    deviceName: rule.applyAll ? '全部设备' : (rule.devices.map((id, index) => names.get(id) || rule.deviceNames?.[index] || '原绑定设备').join('、') || '未绑定设备'),
+    handler: rule.handler.join('、'), enabled: rule.enabled,
+    updateBy: rule.updatedBy || '—', updateTime: rule.updatedAt || '—',
+  }))
+})
 
 const filteredData = computed(() => {
-  return configData.value.filter(d => {
+  return [...configData.value, ...pitRuleRows.value].filter(d => {
     if (filterForm.alertType && d.alertType !== filterForm.alertType) return false
     if (filterForm.keyword && !d.deviceName.includes(filterForm.keyword) && !d.alertType.includes(filterForm.keyword)) return false
     return true
@@ -109,10 +131,18 @@ const editForm = reactive({
 function openAdd() { router.push('/machine-supervise/alert-config/add') }
 
 function openEdit(row) {
+  if (row.ruleId) {
+    router.push({ name: 'AlertConfigAdd', query: { ruleId: row.ruleId } })
+    return
+  }
   router.push({ path: '/machine-supervise/alert-config/add', query: { type: row.alertType, device: row.deviceName, handler: row.handler, enabled: row.enabled ? '1' : '0' } })
 }
 
 function viewDetail(row) {
+  if (row.ruleId) {
+    router.push({ name: 'AlertConfigAdd', query: { ruleId: row.ruleId, project: row.project_id, readonly: '1' } })
+    return
+  }
   router.push({ path: '/machine-supervise/alert-config/add', query: { type: row.alertType, device: row.deviceName, handler: row.handler, enabled: row.enabled ? '1' : '0', readonly: '1' } })
 }
 
@@ -125,12 +155,22 @@ function saveConfig() {
   dialogVisible.value = false
 }
 
-function deleteConfig(row, idx) {
+function deleteConfig(row) {
   ElMessageBox.confirm(`确认删除 "${row.deviceName}" 的预警配置？`, '提示', {
     confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning'
   }).then(() => {
-    configData.value.splice(idx, 1)
-    ElMessage.success('已删除')
+    try {
+      if (row.ruleId) {
+        removePitAlertRule(row.project_id, row.ruleId)
+        ruleRevision.value++
+      } else {
+        const index = configData.value.indexOf(row)
+        if (index !== -1) configData.value.splice(index, 1)
+      }
+      ElMessage.success('已删除')
+    } catch (error) {
+      ElMessage.warning(error.message)
+    }
   }).catch(() => {})
 }
 
@@ -151,7 +191,7 @@ function handleReset() { filterForm.keyword = ''; filterForm.alertType = '' }
       <span class="total-count">共 {{ filteredData.length }} 条</span>
       
     </div>
-    <div class="config-rule-tip">说明：同一个设备的同一个指标只允许存在一条预警配置，请勿重复配置。</div>
+    <div class="config-rule-tip">同一设备可在一条预警规则内配置多个触发条件。</div>
     <div class="filter-bar">
       <el-select v-model="filterForm.alertType" placeholder="预警类型" clearable style="width:130px" aria-label="预警类型">
         <el-option v-for="t in alertTypeOptions" :key="t" :label="t" :value="t" />
@@ -174,10 +214,10 @@ function handleReset() { filterForm.keyword = ''; filterForm.alertType = '' }
       <el-table-column prop="updateBy" label="更新人"  align="center" />
       <el-table-column prop="updateTime" label="更新时间"  align="center" />
       <el-table-column label="操作" width="150" align="center">
-        <template #default="{ row, $index }">
+        <template #default="{ row }">
           <el-button link type="primary" size="small" @click="viewDetail(row)">详情</el-button>
-          <el-button v-if="!isHqSelected" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-          <el-button v-if="!isHqSelected" link type="danger" size="small" @click="deleteConfig(row, $index)">删除</el-button>
+          <el-button v-if="!isHqSelected && !row.deviceScoped" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+          <el-button v-if="!isHqSelected" link type="danger" size="small" @click="deleteConfig(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>

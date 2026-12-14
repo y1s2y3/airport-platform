@@ -1,14 +1,18 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import { Search, Download, View, Setting } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useLaborProjectScope } from '../../composables/useCurrentProject'
 import { projectTree, getAlertRecords, handleAlertRecord, getRegions } from '../../mock/majorHazard'
+import { getCurrentUserSnapshot } from '../../mock/currentUser'
+import { pitMeasures } from '../../mock/deepFoundationPit'
 import AttachmentUpload from '../../components/common/AttachmentUpload.vue'
 import AlertRuleConfigDialog from '../../components/alert/AlertRuleConfigDialog.vue'
 
 const { isHqSelected, treeProjectId, scopeProjectId, scopeProjectLabel, onTreeNodeClick } = useLaborProjectScope()
 const isReadOnly = computed(() => isHqSelected.value)
+const route = useRoute()
 
 /**
  * 预警规则配置弹窗（用户 2026-10-26）：
@@ -114,7 +118,7 @@ function submitDispose() {
     result: disposeResult.value,
     content: disposeContent.value.trim(),
     attachments: disposeAttachments.value,
-    handler: '张明',
+    handler: disposeItem.value.recordId ? getCurrentUserSnapshot().name : '张明',
   })
   if (!handled) { ElMessage.warning('该预警已处置或状态已变化'); return }
   ElMessage.success('处置完成')
@@ -133,6 +137,19 @@ function handleExport() {
   a.click(); URL.revokeObjectURL(url)
   ElMessage.success('导出成功')
 }
+
+watch(() => route.query.pitAlert, async (id) => {
+  if (typeof id !== 'string' || !id) return
+  const projectId = route.query.pitProject
+  if (isHqSelected.value && typeof projectId === 'string' && treeData.value.some((group) => group.children?.some((project) => project.id === projectId))) {
+    onTreeNodeClick({ id: projectId })
+    await nextTick()
+  }
+  filters.value.hazardType = 'pit'
+  load()
+  const record = list.value.find((row) => row.id === id)
+  if (record) viewDetail(record)
+}, { immediate: true })
 </script>
 
 <template>
@@ -191,11 +208,11 @@ function handleExport() {
           <el-table-column prop="region" label="监测区域" min-width="130" show-overflow-tooltip />
           <el-table-column prop="point" label="监测点位" min-width="120" show-overflow-tooltip />
           <el-table-column prop="deviceName" label="设备名称" min-width="130" show-overflow-tooltip />
-          <el-table-column prop="indicatorName" label="超限指标" width="80" align="center" />
+          <el-table-column prop="indicatorName" label="超限指标" min-width="160" show-overflow-tooltip />
           <el-table-column label="当前值/阈值" width="110" align="center">
-            <template #default="{ row }">{{ row.currentValue }} / {{ row.threshold }} {{ row.unit }}</template>
+            <template #default="{ row }">{{ row.currentValue ?? '—' }} / {{ row.threshold ?? '—' }} {{ row.unit }}</template>
           </el-table-column>
-          <el-table-column prop="level" label="等级" width="55" align="center" />
+          <el-table-column prop="level" label="等级" width="80" align="center" />
           <el-table-column prop="time" label="发生时间" width="145" />
           <el-table-column label="状态" width="70" align="center">
             <template #default="{ row }">
@@ -225,9 +242,18 @@ function handleExport() {
         <div class="dr"><span class="dl">监测点位</span><span class="dv">{{ detailItem.point }}</span></div>
         <div class="dr"><span class="dl">设备名称</span><span class="dv">{{ detailItem.deviceName }}</span></div>
         <div class="dr"><span class="dl">超限指标</span><span class="dv">{{ detailItem.indicatorName }}</span></div>
-        <div class="dr"><span class="dl">当前数值</span><span class="dv">{{ detailItem.currentValue }} {{ detailItem.unit }}</span></div>
-        <div class="dr"><span class="dl">预警阈值</span><span class="dv">{{ detailItem.threshold }} {{ detailItem.unit }}</span></div>
-        <div class="dr"><span class="dl">预警等级</span><span class="dv">{{ detailItem.level }}</span></div>
+        <div class="dr"><span class="dl">当前数值</span><span class="dv">{{ detailItem.currentValue ?? '—' }} {{ detailItem.unit }}</span></div>
+        <div class="dr"><span class="dl">触发阈值</span><span class="dv">{{ detailItem.threshold ?? '—' }} {{ detailItem.unit }}</span></div>
+        <div class="dr"><span class="dl">预警等级</span><span class="dv">{{ detailItem.level || '—' }}</span></div>
+        <template v-if="detailItem.recordId">
+          <div class="dr"><span class="dl">监测判定</span><span class="dv">{{ detailItem.pitStatus }}</span></div>
+          <div class="dr"><span class="dl">判定依据</span><span class="dv">{{ detailItem.detail }}</span></div>
+          <div v-if="detailItem.ruleName" class="dr"><span class="dl">阈值模板</span><span class="dv">{{ detailItem.ruleName }} · 第 {{ detailItem.ruleVersion }} 版</span></div>
+          <div v-for="(hit, index) in detailItem.hits" :key="index" class="dr">
+            <span class="dl">{{ pitMeasures[hit.key] }}</span>
+            <span class="dv">{{ hit.depth == null ? '' : hit.depth + ' m · ' }}{{ hit.value }} / {{ hit.threshold }}（{{ hit.level === 'Control' ? '控制' : '预警' }}）</span>
+          </div>
+        </template>
         <div class="dr"><span class="dl">发生时间</span><span class="dv">{{ detailItem.time }}</span></div>
         <div class="dr"><span class="dl">处置状态</span><span class="dv"><span class="ap-status-tag" :class="detailItem.status === '未处置' ? 'ap-tag-high' : 'ap-tag-enabled'">{{ detailItem.status }}</span></span></div>
         <template v-if="detailItem.status === '已处置'">

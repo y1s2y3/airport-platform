@@ -2,17 +2,15 @@
 import { ref } from 'vue'
 import HazardRegionView from './HazardRegionView.vue'
 
-const activeType = ref('pit')
+const activeType = ref('subway')
 
 const typeOptions = [
-  { label: '深基坑', value: 'pit' },
   { label: '地铁铁路', value: 'subway' },
   { label: '高支模', value: 'formwork' },
 ]
 
-const typeTitles = { pit: '深基坑区域管理', subway: '地铁铁路区域管理', formwork: '高支模区域管理' }
+const typeTitles = { subway: '地铁铁路区域管理', formwork: '高支模区域管理' }
 const typeTips = {
-  pit: '管理深基坑监测区域与监测点，一个区域可包含多个监测点，监测点可绑定监测设备。',
   subway: '管理地铁、铁路保护监测区域与监测点，适配狭长基坑多段分区场景。',
   formwork: '管理高支模变形监测区域与监测点，适配沉降、位移、倾斜等监测指标场景。',
 }

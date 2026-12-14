@@ -95,6 +95,8 @@ const hqTotalStats = computed(() => {
   return {
     regionCount: list.reduce((s, p) => s + p.regionCount, 0),
     deviceCount: list.reduce((s, p) => s + p.deviceCount, 0),
+    onlineDeviceCount: list.reduce((s, p) => s + (p.onlineDeviceCount || 0), 0),
+    alertCount: list.reduce((s, p) => s + (p.alertCount || 0), 0),
     todayAlertCount: list.reduce((s, p) => s + p.todayAlertCount, 0),
     pendingAlertCount: list.reduce((s, p) => s + p.pendingAlertCount, 0),
   }
@@ -281,7 +283,15 @@ function viewProjectDetail(row) {
         <!-- 指挥部看板视图 -->
         <template v-if="isHqSelected">
           <div class="hq-dashboard">
-            <div class="stat-cards">
+            <template v-if="hazardType === 'pit'">
+              <div class="stat-cards">
+                <div class="stat-card"><div class="sc-value">{{ hqTotalStats.deviceCount }}</div><div class="sc-label">设备总数</div></div>
+                <div class="stat-card"><div class="sc-value">{{ hqTotalStats.onlineDeviceCount }}</div><div class="sc-label">在线总数</div></div>
+                <div class="stat-card"><div class="sc-value warn">{{ hqTotalStats.alertCount }}</div><div class="sc-label">预警总数</div></div>
+                <div class="stat-card"><div class="sc-value danger">{{ hqTotalStats.pendingAlertCount }}</div><div class="sc-label">待处理预警数</div></div>
+              </div>
+            </template>
+            <div v-else class="stat-cards">
               <div class="stat-card"><div class="sc-value">{{ hqTotalStats.regionCount }}</div><div class="sc-label">监测区域数</div></div>
               <div class="stat-card"><div class="sc-value">{{ hqTotalStats.deviceCount }}</div><div class="sc-label">设备接入数量</div></div>
               <div class="stat-card"><div class="sc-value warn">{{ hqTotalStats.todayAlertCount }}</div><div class="sc-label">今日预警数</div></div>
@@ -290,9 +300,20 @@ function viewProjectDetail(row) {
             <el-table :data="hqProjectStats" border stripe class="ap-table" style="width:100%;margin-top:16px">
               <el-table-column type="index" label="序号" width="55" align="center" />
               <el-table-column prop="projectName" label="项目名称" min-width="180" />
-              <el-table-column prop="regionCount" label="监测区域数量" width="110" align="center" />
-              <el-table-column prop="pointCount" label="监测点数量" width="100" align="center" />
-              <el-table-column prop="deviceCount" label="接入设备数量" width="100" align="center" />
+              <template v-if="hazardType === 'pit'">
+                <el-table-column label="设备/监测点数量" width="150" align="center">
+                  <template #default="{ row }">{{ row.pointCount }}</template>
+                </el-table-column>
+                <el-table-column prop="onlineDeviceCount" label="在线设备数量" width="110" align="center" />
+                <el-table-column prop="alertCount" label="预警数量" width="90" align="center">
+                  <template #default="{ row }"><span :class="row.alertCount > 0 ? 'text-alert' : ''">{{ row.alertCount }}</span></template>
+                </el-table-column>
+              </template>
+              <template v-else>
+                <el-table-column prop="regionCount" label="监测区域数量" width="110" align="center" />
+                <el-table-column prop="pointCount" label="监测点数量" width="100" align="center" />
+                <el-table-column prop="deviceCount" label="接入设备数量" width="100" align="center" />
+              </template>
               <el-table-column prop="todayAlertCount" label="今日预警数" width="90" align="center">
                 <template #default="{ row }"><span :class="row.todayAlertCount > 0 ? 'text-alert' : ''">{{ row.todayAlertCount }}</span></template>
               </el-table-column>

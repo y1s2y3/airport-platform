@@ -112,7 +112,8 @@ const rawMenuTree = [
       {
         key: 'major-hazard', label: '危大工程监测', icon: 'Warning', levels: 'both',
         children: [
-          { key: 'deep-foundation-pit', label: '深基坑安全监管', icon: 'Bottom', path: '/major-hazard/deep-foundation-pit', name: 'DeepFoundationPit', component: 'DeepFoundationPitView', levels: 'both' },
+          { key: 'deep-foundation-pit', label: '深基坑安全监管', icon: 'Bottom', path: '/hq/major-hazard/deep-foundation-pit', name: 'DeepFoundationPitHq', component: 'DeepFoundationPitHqView', levels: 'hq' },
+          { key: 'deep-foundation-pit', label: '深基坑监测台账', icon: 'Bottom', path: '/major-hazard/deep-foundation-pit', name: 'DeepFoundationPit', component: 'DeepFoundationPitView', levels: 'project' },
           { key: 'subway-protection', label: '地铁铁路安全监管', icon: 'Van', path: '/major-hazard/subway-protection', name: 'SubwayProtection', component: 'SubwayProtectionView', levels: 'both' },
           { key: 'high-formwork', label: '高支模变形监管', icon: 'School', path: '/major-hazard/high-formwork', name: 'HighFormwork', component: 'HighFormworkView', levels: 'both' },
           { key: 'hazard-manage', label: '监测区域管理', icon: 'MapLocation', path: '/major-hazard/hazard-manage', name: 'HazardManage', component: 'HazardManageView', levels: 'project' },
@@ -999,6 +1000,7 @@ export const viewLoaders = {
   EngineeringWorkListView: () => import('../views/siteConstruction/EngineeringWorkListView.vue'),
   EngineeringWorkEditView: () => import('../views/siteConstruction/EngineeringWorkEditView.vue'),
   EngineeringWorkDetailView: () => import('../views/siteConstruction/EngineeringWorkDetailView.vue'),
+  DeepFoundationPitHqView: () => import('../views/majorHazard/DeepFoundationPitHqView.vue'),
   DeepFoundationPitView: () => import('../views/majorHazard/DeepFoundationPitView.vue'),
   SubwayProtectionView: () => import('../views/majorHazard/SubwayProtectionView.vue'),
   HighFormworkView: () => import('../views/majorHazard/HighFormworkView.vue'),
