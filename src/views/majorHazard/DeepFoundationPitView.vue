@@ -1,18 +1,21 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { DataAnalysis, DataLine, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { useCurrentProject } from '../../composables/useCurrentProject'
 import { getPitContext } from '../../mock/majorHazard'
 import {
-  examplePitRecords, getPitIndicator, listPitAlerts, listPitRecords,
+  examplePitRecords, getPitIndicator, getPitPlatformSummary, listPitAlerts, listPitRecords, subscribePitPlatformSummary,
   pitIndicators, pitMeasures, pitSources, pitStatus,
 } from '../../mock/deepFoundationPit'
 
 const router = useRouter()
 const { laborProjectId: scopeProjectId, projectLabel: scopeProjectLabel } = useCurrentProject()
-const filters = ref({ regionName: '', code: 'surface', pointCodes: [], deviceName: '', deviceSN: '', dates: [] })
+const filters = ref({ regionName: '', code: 'surface', pointCodes: [], deviceName: '' })
+const tableDates = ref([])
+const chartDates = ref()
+const platformSummaryRevision = ref(0)
 const page = ref(1)
 const pageSize = ref(15)
 const revision = ref(0)
@@ -32,6 +35,8 @@ const detailPageSize = ref(10)
 const measureColumns = [['cumulative', '累计变化量'], ['delta', '本次变化量'], ['rate', '变化速率']]
 
 watch(scopeProjectId, () => {
+  tableDates.value = []
+  chartDates.value = viewMode.value === 'chart' ? recentChartDates() : undefined
   reset()
   detailVisible.value = false
 })
@@ -39,6 +44,7 @@ watch([filters, pageSize], () => { page.value = 1 }, { deep: true })
 watch(viewMode, (mode) => {
   page.value = 1
   if (mode === 'chart') {
+    if (chartDates.value === undefined) chartDates.value = recentChartDates()
     tablePoints.value = filters.value.pointCodes
     filters.value.pointCodes = chartPoints.value.length ? chartPoints.value : tablePoints.value
     selectDefaultPoints()
@@ -54,8 +60,15 @@ function selectDefaultPoints() {
   }
 }
 
+function recentChartDates(now = new Date()) {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(now)
+  const start = new Date(today + 'T00:00:00Z')
+  start.setUTCDate(start.getUTCDate() - 29)
+  return [start.toISOString().slice(0, 10), today]
+}
+
 function reset(code = 'surface') {
-  filters.value = { regionName: '', code, pointCodes: [], deviceName: '', deviceSN: '', dates: [] }
+  filters.value = { regionName: '', code, pointCodes: [], deviceName: '' }
   tablePoints.value = []
   chartPoints.value = []
   chartPointId.value = ''
@@ -66,12 +79,17 @@ function reset(code = 'surface') {
 }
 
 function resetViewFilters() {
+  if (viewMode.value === 'table') tableDates.value = []
+  else if (!isInclinometer.value) chartDates.value = recentChartDates()
   reset(activeIndicatorCode.value)
 }
 
 const activeDates = computed({
-  get: () => filters.value.dates,
-  set: (dates) => { filters.value.dates = dates },
+  get: () => viewMode.value === 'chart' ? chartDates.value : tableDates.value,
+  set: (dates) => {
+    if (viewMode.value === 'chart') chartDates.value = dates
+    else tableDates.value = dates
+  },
 })
 
 const context = computed(() => {
@@ -126,7 +144,7 @@ const initialValueMap = computed(() => {
 
 const recordsInRange = computed(() => {
   const [from, to] = activeDates.value || []
-  if (!from || !to) return records.value
+  if ((viewMode.value === 'chart' && isInclinometer.value) || !from || !to) return records.value
   return records.value.filter((record) => {
     const day = record.time.slice(0, 10)
     return day >= from && day <= to
@@ -145,7 +163,8 @@ const ledger = computed(() => {
     if (point.inactive || from) continue
     for (const { code, source } of point.monitoringItems || []) {
       const key = rowKey(point.id, code)
-      rows.set(key, { key, point, code, source, batch: null, status: pitStatus.unknown })
+      const rowPoint = source === 'device' ? point : { ...point, deviceName: '' }
+      rows.set(key, { key, point: rowPoint, code, source, batch: null, status: pitStatus.unknown })
     }
   }
   for (const [key, batch] of latest) {
@@ -153,22 +172,22 @@ const ledger = computed(() => {
     if (!point) continue
     const snapshot = {
       ...point,
-      deviceName: batch.deviceName ?? point.deviceName,
-      deviceSN: batch.deviceSN ?? point.deviceSN,
+      deviceName: batch.source === 'device'
+        ? (batch.deviceName ?? (point.monitoringItems?.some((item) => item.source === 'device' && item.code === batch.code)
+          ? point.deviceName : ''))
+        : '',
     }
     rows.set(key, { key, point: snapshot, code: batch.code, source: batch.source, batch, status: batch.status })
   }
-  const { regionName, pointCodes, deviceName, deviceSN } = filters.value
+  const { regionName, pointCodes, deviceName } = filters.value
   const regionSearch = regionName.trim().toLowerCase()
   const pointSet = new Set(pointCodes)
   const deviceSearch = deviceName.trim().toLowerCase()
-  const snSearch = deviceSN.trim().toLowerCase()
   return [...rows.values()]
     .filter((row) =>
       (!regionSearch || (row.point.regionName || '').toLowerCase().includes(regionSearch)) &&
       (!pointSet.size || pointSet.has(row.point.id)) &&
-      (!deviceSearch || (row.point.deviceName || '').toLowerCase().includes(deviceSearch)) &&
-      (!snSearch || (row.point.deviceSN || '').toLowerCase().includes(snSearch)))
+      (!deviceSearch || (row.point.deviceName || '').toLowerCase().includes(deviceSearch)))
     .sort((a, b) => Number(Boolean(a.point.example)) - Number(Boolean(b.point.example)) ||
       (b.batch?.time || '').localeCompare(a.batch?.time || '') || a.point.name.localeCompare(b.point.name))
 })
@@ -211,20 +230,11 @@ const tableHeaders = computed(() => {
     rate: `变化速率（${unit}/d）`,
   }
 })
-const monitorTree = computed(() => {
-  const allPoints = context.value.points.filter((point) => !point.inactive)
-  const countFor = (code) => allPoints.filter((point) => point.monitoringItems?.some((item) => item.code === code)).length
-  return [{
-    code: 'root',
-    label: '监测项',
-    count: allPoints.length,
-    children: pitIndicators.map((item) => ({
-      code: item.code,
-      label: item.label,
-      count: countFor(item.code),
-    })),
-  }]
-})
+const monitorTree = [{
+  code: 'root',
+  label: '监测项',
+  children: pitIndicators.map(({ code, label }) => ({ code, label })),
+}]
 
 function selectMonitorItem(node) {
   if (!node?.code || !pitIndicators.some((item) => item.code === node.code)) return
@@ -241,28 +251,20 @@ function pitItemColor(code) {
   return pitItemColors[code] || '#94a3b8'
 }
 const filtered = computed(() => matchingRows.value.filter((row) => !activeIndicatorCode.value || row.code === activeIndicatorCode.value))
+const stopPlatformSummary = subscribePitPlatformSummary(({ projectId, code }) => {
+  if (projectId === scopeProjectId.value && code === activeIndicatorCode.value) platformSummaryRevision.value++
+})
+onUnmounted(stopPlatformSummary)
+
 const summaryCards = computed(() => {
-  const rows = filtered.value.filter((row) => row.batch?.summary)
-  const makeCard = (key, label, unit) => {
-    let best = null
-    for (const row of rows) {
-      const value = row.batch.summary?.[key]?.value
-      if (!Number.isFinite(value)) continue
-      if (!best || Math.abs(value) > best.abs) {
-        best = { value, abs: Math.abs(value), point: row.point.name }
-      }
-    }
-    return {
-      label, unit,
-      value: best ? Number(best.value).toFixed(2) : '—',
-      point: best?.point || '暂无数据',
-    }
-  }
-  return [
-    makeCard('cumulative', '最大累计变化量', activeUnit.value),
-    makeCard('delta', '最大本次变化量', activeUnit.value),
-    makeCard('rate', '最大变化速率', `${activeUnit.value}/d`),
-  ]
+  void platformSummaryRevision.value
+  const summary = getPitPlatformSummary(scopeProjectId.value, activeIndicatorCode.value, context.value.points)
+  return measureColumns.map(([key, label]) => ({
+    label: '最大' + label,
+    unit: key === 'rate' ? activeUnit.value + '/d' : activeUnit.value,
+    value: summary[key]?.value.toFixed(2) ?? '—',
+    point: summary[key]?.point || '暂无数据',
+  }))
 })
 const paged = computed(() => filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 const detailRow = computed(() => ledger.value.find((row) => row.key === detailKey.value))
@@ -526,7 +528,6 @@ function openAlert(alert) {
             <span class="pit-tree-item">
               <span v-if="data.code !== 'root'" class="pit-tree-dot" :style="{ background: pitItemColor(data.code) }"></span>
               <span class="pit-tree-label">{{ data.label }}</span>
-              <span v-if="data.count" class="pit-tree-count">{{ data.count }}</span>
             </span>
           </template>
         </el-tree>
@@ -537,7 +538,6 @@ function openAlert(alert) {
       <template v-if="viewMode === 'table' || !isInclinometer">
         <el-input v-model="filters.regionName" clearable placeholder="监测区域" aria-label="监测区域" style="width: 170px" />
         <el-input v-model="filters.deviceName" clearable placeholder="设备名称" aria-label="设备名称" style="width: 150px" />
-        <el-input v-model="filters.deviceSN" clearable placeholder="设备SN" aria-label="设备SN" style="width: 140px" />
       </template>
       <el-select v-if="viewMode === 'chart' && isInclinometer" v-model="chartPointId" filterable
         placeholder="测点编号" aria-label="测点编号" style="width: 150px" no-data-text="暂无测点">
@@ -575,9 +575,6 @@ function openAlert(alert) {
       <el-table-column label="设备名称" min-width="132" show-overflow-tooltip>
         <template #default="{ row }">{{ row.point.deviceName || '—' }}</template>
       </el-table-column>
-      <el-table-column label="设备SN" min-width="108" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.point.deviceSN || '—' }}</template>
-      </el-table-column>
       <el-table-column :label="tableHeaders.cumulative" min-width="160" align="right">
         <template #default="{ row }">{{ formatProfileValue(row.batch, 'cumulative') }}</template>
       </el-table-column>
@@ -607,9 +604,6 @@ function openAlert(alert) {
       </el-table-column>
       <el-table-column label="设备名称" min-width="132" show-overflow-tooltip>
         <template #default="{ row }">{{ row.point.deviceName || '—' }}</template>
-      </el-table-column>
-      <el-table-column label="设备SN" min-width="108" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.point.deviceSN || '—' }}</template>
       </el-table-column>
       <el-table-column :label="tableHeaders.initial" min-width="120" align="right">
         <template #default="{ row }">{{ formatInitialValue(row) }}</template>
@@ -733,9 +727,8 @@ function openAlert(alert) {
 .pit-tree-title { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
 .pit-tree :deep(.el-tree-node__content) { height: 34px; border-radius: 4px; }
 .pit-tree :deep(.el-tree-node.is-current > .el-tree-node__content) { background: #fceef4; color: var(--ap-primary); font-weight: 600; }
-.pit-tree-item { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; padding-right: 6px; }
+.pit-tree-item { display: flex; align-items: center; width: 100%; gap: 8px; padding-right: 6px; }
 .pit-tree-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-right: 2px; }
-.pit-tree-count { font-size: 12px; color: var(--ap-text-muted); }
 .pit-content { min-width: 0; }
 .monitor-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
 .monitor-card { border: 1px solid var(--ap-border, #e5e7eb); border-radius: 6px; background: #fff; padding: 14px 16px; }

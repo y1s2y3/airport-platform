@@ -13,9 +13,11 @@ export const pitLevels = ['一般预警', '较大预警', '重大预警']
 export const pitMeasures = { cumulative: '累计变化量', rate: '变化速率' }
 export const pitSources = { thirdParty: '第三方成果', device: '设备采集' }
 export const pitAlertType = '深基坑监测'
-export const pitAlertConditions = ['大于', '小于', '大于等于', '小于等于', '等于', '不等于', '绝对值大于', '绝对值大于等于']
+export const pitAlertConditions = ['大于', '小于', '大于等于', '小于等于', '等于', '不等于']
+const absoluteConditions = ['绝对值大于', '绝对值大于等于']
 const storageKey = 'airport.deepFoundationPit.v1'
 const store = readStorage()
+const platformSummaryEvents = new EventTarget()
 
 function readStorage() {
   try {
@@ -31,6 +33,60 @@ function projectData(projectId) {
 
 export function persistPitData() {
   globalThis.localStorage?.setItem(storageKey, JSON.stringify(store))
+}
+
+export function subscribePitPlatformSummary(listener) {
+  const onUpdate = (event) => listener(event.detail)
+  platformSummaryEvents.addEventListener('update', onUpdate)
+  return () => platformSummaryEvents.removeEventListener('update', onUpdate)
+}
+
+export function receivePitPlatformSummary(projectId, code, payload) {
+  const time = measureTime(payload?.time)
+  if (!projectId || !getPitIndicator(code) || !time) throw new Error('设备平台汇总缺少有效项目、监测项或时间')
+  const data = projectData(projectId)
+  const previous = data.platformSummaries
+  if (previous?.[code]?.time > time) return false
+  const metrics = Object.fromEntries(['cumulative', 'delta', 'rate'].map((key) => {
+    const metric = payload[key]
+    if (metric == null) return [key, null]
+    if (!Number.isFinite(metric.value) || typeof metric.point !== 'string' || !metric.point.trim()) {
+      throw new Error('设备平台汇总缺少有效数值或测点编号')
+    }
+    return [key, { value: metric.value, point: metric.point }]
+  }))
+  data.platformSummaries = { ...previous, [code]: { time, ...metrics } }
+  try {
+    persistPitData()
+  } catch (error) {
+    data.platformSummaries = previous
+    throw error
+  }
+  platformSummaryEvents.dispatchEvent(new CustomEvent('update', { detail: { projectId, code } }))
+  return true
+}
+
+export function getPitPlatformSummary(projectId, code, points = []) {
+  const data = projectData(projectId)
+  const received = data.platformSummaries?.[code]
+  if (received) return received
+  // 前端演示使用独立的模拟汇总。实际采集序列须等待设备平台推送。
+  const collectedPointIds = new Set(data.records.filter((row) => row.code === code).map((row) => row.pointId))
+  const result = {}
+  for (const point of points) {
+    if (collectedPointIds.has(point.id)) continue
+    const monitoringItems = point.monitoringItems?.filter((item) => item.code === code)
+    if (!monitoringItems?.length) continue
+    const latest = examplePitRecords([{ ...point, monitoringItems }]).at(-1)
+    if (!latest) continue
+    for (const key of ['cumulative', 'delta', 'rate']) {
+      const value = latest.summary[key]?.value
+      if (Number.isFinite(value) && (!result[key] || Math.abs(value) > Math.abs(result[key].value))) {
+        result[key] = { value, point: point.name }
+      }
+    }
+  }
+  return result
 }
 
 export function savedPitDevices() {
@@ -87,6 +143,36 @@ export function listPitAlertRules(projectId, devices = []) {
   return [...saved, ...legacy]
 }
 
+function validateGradedThresholds(thresholds) {
+  const groups = new Map()
+  for (const row of thresholds) {
+    const key = [row.indicator, row.measure].join('/')
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(row)
+  }
+  for (const rows of groups.values()) {
+    if (rows.length < 2) continue
+    const { indicator, measure, condition } = rows[0]
+    const label = getPitIndicator(indicator).label + '·' + pitMeasures[measure]
+    if (new Set(rows.map((row) => row.level)).size !== rows.length) {
+      throw new Error(label + '的同一预警等级只能配置一条条件')
+    }
+    if (rows.some((row) => row.condition !== condition)) {
+      throw new Error(label + '的分级阈值须使用相同的比较条件')
+    }
+    if (['等于', '不等于'].includes(condition)) {
+      throw new Error(label + '的“等于”和“不等于”仅支持单级条件')
+    }
+    rows.sort((a, b) => pitLevels.indexOf(a.level) - pitLevels.indexOf(b.level))
+    const descending = condition.startsWith('小于')
+    if (rows.slice(1).some((row, index) => descending
+      ? row.threshold >= rows[index].threshold
+      : row.threshold <= rows[index].threshold)) {
+      throw new Error(label + (descending ? '的阈值须随等级升高严格递减' : '的阈值须随等级升高严格递增'))
+    }
+  }
+}
+
 export function savePitAlertRule(projectId, input, devices, points = []) {
   const data = projectData(projectId)
   const rules = data.rules || []
@@ -119,18 +205,26 @@ export function savePitAlertRule(projectId, input, devices, points = []) {
   const conditionKeys = new Set()
   const thresholds = input.thresholds.map((row) => {
     const { indicator, measure, condition, stage, level } = row
-    const threshold = numberFrom(row.threshold, '阈值')
+    const threshold = numberFrom(String(row.threshold ?? '').trim().replace(/^[−－]/, '-'), '阈值')
+    const retainedAbsolute = absoluteConditions.includes(condition) && prior?.thresholds.some((previous) =>
+      previous.indicator === indicator && previous.measure === measure && previous.condition === condition &&
+      previous.stage === stage && previous.level === level && previous.threshold === threshold)
     if (!getPitIndicator(indicator) || !indicators.has(indicator) || !Object.hasOwn(pitMeasures, measure) ||
-      !pitAlertConditions.includes(condition) || !['Warning', 'Control'].includes(stage) ||
-      !pitLevels.includes(level) || threshold == null ||
-      (condition.startsWith('绝对值') && threshold < 0)) {
+      !['Warning', 'Control'].includes(stage) ||
+      !pitLevels.includes(level) || threshold == null) {
       throw new Error('请填写有效的预警指标、判定数据、阈值、档位和等级')
     }
-    const key = [indicator, measure, stage].join('/')
-    if (conditionKeys.has(key)) throw new Error('同一监测项、判定数据和档位只允许配置一条条件')
-    conditionKeys.add(key)
+    if (!pitAlertConditions.includes(condition) && !retainedAbsolute) {
+      throw new Error('请选择带符号的比较条件。旧绝对值条件可以原样保留')
+    }
+    if (!applyAll) {
+      const key = [indicator, measure, stage].join('/')
+      if (conditionKeys.has(key)) throw new Error('同一监测项、判定数据和档位只允许配置一条条件')
+      conditionKeys.add(key)
+    }
     return { indicator, measure, condition, threshold, stage, level }
   })
+  if (applyAll) validateGradedThresholds(thresholds)
   if (!applyAll && [...indicators].some((indicator) => !thresholds.some((row) => row.indicator === indicator))) {
     throw new Error('请为每种所选设备的监测项配置至少一条条件')
   }
@@ -142,16 +236,16 @@ export function savePitAlertRule(projectId, input, devices, points = []) {
     handler: [...input.handler],
     enabled: Boolean(input.enabled), thresholds, remindInterval: input.remindInterval, autoPush: input.autoPush,
     updatedBy: input.updatedBy, updatedAt: input.updatedAt,
-    combine: prior?.combine || 'any', rateBasis: prior?.rateBasis || 'source',
+    combine: applyAll ? 'any' : (prior?.combine || 'any'), rateBasis: prior?.rateBasis || 'source',
   }
   const previousAlerts = data.alerts
   data.rules = [next, ...rules.filter((rule) => rule.id !== next.id)]
   try {
     if (next.applyAll && points.length) {
       const retained = previousAlerts.filter((alert) => !alert.demo || alert.ruleId !== next.id || alert.status === '已处置')
-      const existingIds = new Set(retained.map((alert) => alert.id))
+      const existingKeys = new Set(retained.filter((alert) => alert.demo).map(demoAlertKey))
       const generated = demoRuleAlerts(projectId, points, next)
-      data.alerts = [...retained, ...generated.filter((alert) => !existingIds.has(alert.id))]
+      data.alerts = [...retained, ...generated.filter((alert) => !existingKeys.has(demoAlertKey(alert)))]
     }
     persistPitData()
   } catch (error) {
@@ -390,26 +484,53 @@ export function updatePitAlert(alert, updates) {
   return updated
 }
 
-function createAlert(projectId, batch, point, rule) {
-  const levelKey = batch.status === pitStatus.control ? 'Control' : 'Warning'
-  const hit = batch.hits.filter((item) => item.level === levelKey)
-    .sort((a, b) => pitLevels.indexOf(b.alertLevel) - pitLevels.indexOf(a.alertLevel))[0]
-  const indicator = getPitIndicator(batch.code)
-  const businessLevel = hit?.alertLevel || rule?.[levelKey === 'Control' ? 'controlLevel' : 'warningLevel']
-  return {
-    id: `pit-alert:${projectId}:${batch.id}`,
-    recordId: batch.id, code: batch.code, projectId, hazardType: 'pit',
-    regionId: point.regionId, region: point.regionName, pointId: point.id, point: point.name,
-    deviceName: point.deviceName || '', indicatorName: hit ? indicator.label + '·' + pitMeasures[hit.key] : indicator.label,
-    alertType: `深基坑${indicator.label}${batch.status}`,
-    pitStatus: batch.status, ruleId: rule?.id || '', ruleVersion: rule?.version ?? null,
-    ruleName: rule?.name || '', hits: batch.hits,
-    currentValue: hit?.value ?? null, threshold: hit?.threshold ?? null,
-    unit: hit ? `${indicator.unit}${hit.key === 'rate' ? '/d' : ''}` : '',
-    level: batch.officialStatus ? batch.officialLevel || '' : businessLevel,
-    detail: batch.officialStatus ? batch.basis : (hit ? `${pitMeasures[hit.key]}${batch.status}` : ''),
-    time: batch.time, status: '未处置', source: batch.source, handler: rule?.handler?.join('、') || '',
+function createBatchAlerts(projectId, batch, point, rule) {
+  const hitLevel = (hit) => hit.alertLevel || rule?.[hit.level === 'Control' ? 'controlLevel' : 'warningLevel']
+  const strongest = new Map()
+  for (const hit of batch.hits) {
+    const previous = strongest.get(hit.key)
+    if (!previous) {
+      strongest.set(hit.key, hit)
+      continue
+    }
+    const rank = pitLevels.indexOf(hitLevel(hit)) - pitLevels.indexOf(hitLevel(previous))
+    if (rank > 0 || (rank === 0 && hit.level === 'Control' && previous.level !== 'Control')) {
+      strongest.set(hit.key, hit)
+    }
   }
+
+  const indicator = getPitIndicator(batch.code)
+  const id = 'pit-alert:' + projectId + ':' + batch.id
+  // 第三方只上报批次结论时，没有可拆分的判定数据。
+  const alerts = strongest.size ? [...strongest.values()] : [null]
+  return alerts.map((hit) => {
+    const status = hit ? (hit.level === 'Control' ? pitStatus.control : pitStatus.warning) : batch.status
+    const indicatorName = hit ? indicator.label + '·' + pitMeasures[hit.key] : indicator.label
+    const level = batch.officialStatus
+      ? batch.officialLevel || ''
+      : hit ? hitLevel(hit) : rule?.[status === pitStatus.control ? 'controlLevel' : 'warningLevel']
+    return {
+      id: hit ? id + ':' + hit.key : id,
+      recordId: batch.id, code: batch.code, measure: hit?.key ?? null, projectId, hazardType: 'pit',
+      regionId: point.regionId, region: point.regionName, pointId: point.id, point: point.name,
+      deviceName: point.deviceName || '', indicatorName,
+      alertType: '深基坑' + indicator.label + status,
+      pitStatus: status, ruleId: rule?.id || '', ruleVersion: rule?.version ?? null,
+      ruleName: rule?.name || '', hits: hit ? [hit] : [],
+      currentValue: hit?.value ?? null, threshold: hit?.threshold ?? null,
+      unit: hit ? indicator.unit + (hit.key === 'rate' ? '/d' : '') : '',
+      level,
+      detail: batch.officialStatus ? batch.basis : (hit ? pitMeasures[hit.key] + status : ''),
+      time: batch.time, status: '未处置', source: batch.source, handler: rule?.handler?.join('、') || '',
+    }
+  })
+}
+
+function demoAlertKey(alert) {
+  // 已处置的旧演示预警沿用原 ID，判定数据可从原有展示字段还原。
+  const measure = alert.measure ?? Object.keys(pitMeasures).find((key) =>
+    alert.indicatorName?.endsWith('·' + pitMeasures[key]) || alert.detail?.startsWith(pitMeasures[key]))
+  return JSON.stringify([alert.recordId, measure])
 }
 
 export function importPitRecords(projectId, rows, points) {
@@ -488,7 +609,9 @@ export function importPitRecords(projectId, rows, points) {
     records.push(batch)
     history.push(batch)
     series.set(key, history)
-    if ([pitStatus.warning, pitStatus.control].includes(batch.status)) alerts.push(createAlert(projectId, batch, point, rule || template))
+    if ([pitStatus.warning, pitStatus.control].includes(batch.status)) {
+      alerts.push(...createBatchAlerts(projectId, batch, point, rule || template))
+    }
   }
   if (records.length) {
     const previousAlerts = data.alerts
@@ -522,8 +645,9 @@ function demoRuleAlerts(projectId, points, rule) {
       if (!thresholds.length) continue
       const verdict = checkRuleSamples(record.samples, { ...rule, thresholds })
       if (!verdict.hits.length) continue
-      const alert = createAlert(projectId, { ...record, ...verdict }, point, rule)
-      alerts.push({ ...alert, id: 'demo:' + alert.id, alertType: alert.alertType + '（演示）', demo: true })
+      for (const alert of createBatchAlerts(projectId, { ...record, ...verdict }, point, rule)) {
+        alerts.push({ ...alert, id: 'demo:' + alert.id, alertType: alert.alertType + '（演示）', demo: true })
+      }
     }
   }
   return alerts

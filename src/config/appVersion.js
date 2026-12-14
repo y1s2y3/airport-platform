@@ -17,6 +17,16 @@ export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
  */
 export const VERSION_CHANGELOG = [
   {
+    version: 'v3.1.1.36',
+    date: '2026-12-14',
+    highlights: [
+      '深基坑监测项导航精简，普通图表默认近 30 天，深层水平位移按批次查看。',
+      '深基坑指标卡采用独立汇总数据，按表格和图表条件筛选时保持汇总口径。',
+      '监测设备支持按类型下载模板和批量导入。深基坑绑定省略设备 SN，模板监测项支持下拉选择，必填字段以红色星号标记。',
+      '深基坑示例设备仅绑定一个监测项，预警采用带符号的分级阈值，累计变化量和变化速率分别预警。',
+    ],
+  },
+  {
     version: 'v3.1.1.35',
     date: '2026-12-14',
     highlights: [

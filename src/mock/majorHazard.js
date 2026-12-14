@@ -10,6 +10,7 @@ import {
 export { projectTree, getProjectLabel }
 
 export const pitDeviceType = '深基坑监测设备'
+export const bindingDeviceTypes = [pitDeviceType, '地铁铁路安全监管监测设备', '高支模监测设备']
 
 // ==================== 数据模型 ====================
 // 监测区域 → 监测点 → 设备 → 监测指标 → 监测数据
@@ -140,24 +141,15 @@ function seedProject(projectId) {
     }
   })
 
-  const firstPitRegion = DB.regions.find((region) => region.projectId === projectId && region.hazardType === 'pit')
-  if (projectId === 'p-000' && firstPitRegion) {
-    const examples = [
-      ['D-示例', ['surface']], ['S-示例', ['water']], ['X-示例', ['inclinometer']],
-      ['W-示例', ['topHorizontal', 'topSettlement']], ['Z-示例', ['brace']], ['L-示例', ['column']],
-    ]
-    for (const [name, codes] of examples) {
-      DB.points.push({
-        id: `pit-example-${name}`, regionId: firstPitRegion.id, name, example: true,
-        monitoringItems: codes.map((code) => ({ code, source: 'thirdParty', templateId: '' })),
-      })
-    }
-  }
   const saved = getPitSite(projectId)
   if (saved) {
     const previousRegions = new Set(DB.regions.filter((region) => region.projectId === projectId && region.hazardType === 'pit').map((region) => region.id))
     DB.regions = [...DB.regions.filter((region) => !previousRegions.has(region.id)), ...structuredClone(saved.regions)]
-    DB.points = [...DB.points.filter((point) => !previousRegions.has(point.regionId)), ...structuredClone(saved.points)]
+    // 过滤旧版重复的无设备示例测点，保留有采集记录的点。
+    const recordedPoints = new Set(listPitRecords(projectId).map((record) => record.pointId))
+    const restoredPoints = saved.points.filter((point) =>
+      !point.example || !point.id.startsWith('pit-example-') || recordedPoints.has(point.id))
+    DB.points = [...DB.points.filter((point) => !previousRegions.has(point.regionId)), ...structuredClone(restoredPoints)]
     DB.devices = DB.devices.filter((device) =>
       device.projectId !== projectId || !previousRegions.has(device.regionId) || saved.bindings[device.id])
     for (const device of DB.devices.filter((item) => item.projectId === projectId && previousRegions.has(item.regionId))) {
@@ -327,7 +319,7 @@ export function emptyDeviceForm(source = {}) {
   return {
     name: source.name || '',
     deviceNo: source.deviceNo || '',
-    deviceType: source.deviceType || '深基坑监测设备',
+    deviceType: source.deviceType || '',
     regionName: source.regionName || '',
     contact: source.contact || '',
     contactPhone: source.contactPhone || '',
@@ -335,32 +327,80 @@ export function emptyDeviceForm(source = {}) {
   }
 }
 
+const deviceKey = (value) => String(value ?? '').trim().toLowerCase()
+
+function isStoredExtraDevice(device) {
+  return device.id.startsWith('dev-custom-pit-') || device.id.startsWith('dev-import-') || Boolean(device.originalDevice)
+}
+
 export function saveDevice(data, isEdit, binding) {
+  return saveDeviceRecord(data, isEdit, binding)
+}
+
+function saveDeviceRecord(data, isEdit, binding, importing = false) {
   const index = isEdit ? DB.devices.findIndex((item) => item.id === data.id && item.projectId === data.projectId) : -1
   const previous = DB.devices[index]
-  if (data.deviceType === pitDeviceType || previous?.deviceType === pitDeviceType) {
-    const key = (value) => String(value || '').trim().toLowerCase()
-    if (!key(data.name) || !key(data.deviceNo)) throw new Error('请填写设备名称和设备SN')
+  if (isEdit && !previous) throw new Error('设备已不存在，请刷新后重试')
+  const isPit = data.deviceType === pitDeviceType
+  const deviceNo = isPit ? (previous?.deviceNo ?? '') : String(data.deviceNo ?? '').trim()
+  if (!isPit && !deviceNo) throw new Error('请输入设备SN')
+  if (isPit || previous?.deviceType === pitDeviceType) {
+    if (!deviceKey(data.name)) throw new Error('请输入设备名称')
     const others = [...DB.devices, ...savedPitDevices()].filter((item) => item.id !== previous?.id)
-    if (key(previous?.name) !== key(data.name) && others.some((item) => item.projectId === data.projectId && key(item.name) === key(data.name))) {
+    if (deviceKey(previous?.name) !== deviceKey(data.name) && others.some((item) => item.projectId === data.projectId && deviceKey(item.name) === deviceKey(data.name))) {
       throw new Error('当前项目已有同名设备')
     }
-    if (key(previous?.deviceNo) !== key(data.deviceNo) && others.some((item) => key(item.deviceNo) === key(data.deviceNo))) {
+    if (!isPit && deviceKey(previous?.deviceNo) !== deviceKey(deviceNo) && others.some((item) => deviceKey(item.deviceNo) === deviceKey(deviceNo))) {
       throw new Error('设备SN已存在')
     }
   }
-  if (isEdit && !previous) throw new Error('设备已不存在，请刷新后重试')
   const device = {
     online: true, bindTime: new Date().toISOString().slice(0, 10), lastOnlineTime: '', pointId: '',
-    ...previous, ...data,
-    id: previous?.id || (data.deviceType === pitDeviceType ? 'dev-custom-pit-' + makePitId() : uid('dev')),
+    ...previous, ...data, deviceNo,
+    id: previous?.id || (importing ? 'dev-import-' + makePitId() : isPit ? 'dev-custom-pit-' + makePitId() : uid('dev')),
   }
-  if (device.deviceType === pitDeviceType) return savePitDevice(device, index, binding)
+  if (isPit) return savePitDevice(device, index, binding, !importing)
   if (previous?.deviceType === pitDeviceType) {
     device.pointId = ''
     device.regionId = ''
   }
-  return storeMonitorDevice(device, index, previous?.deviceType === pitDeviceType || device.id.startsWith('dev-custom-pit-') || Boolean(device.originalDevice))
+  return storeMonitorDevice(device, index, !importing && (previous?.deviceType === pitDeviceType || isStoredExtraDevice(device)))
+}
+
+export function importMonitorDevices(projectId, deviceType, rows) {
+  if (!projectId || !bindingDeviceTypes.includes(deviceType) || !rows.length) {
+    throw new Error('请选择项目和设备类型，并提供待导入的设备')
+  }
+  ensurePitDemoPoints(projectId)
+  const existing = [...DB.devices, ...savedPitDevices()]
+  const names = new Set(existing.filter((device) => device.projectId === projectId).map((device) => deviceKey(device.name)))
+  const serials = new Set(existing.map((device) => deviceKey(device.deviceNo)))
+  const previous = { devices: DB.devices.slice(), regions: DB.regions.slice(), points: structuredClone(DB.points) }
+  try {
+    for (const { rowNo, name, deviceNo, regionName, pointName, code, contact, contactPhone, remark } of rows) {
+      try {
+        const nameKey = deviceKey(name)
+        const serialKey = deviceKey(deviceNo)
+        if (!nameKey) throw new Error('设备名称必填')
+        if (names.has(nameKey)) throw new Error('设备名称重复')
+        if (deviceType !== pitDeviceType && !serialKey) throw new Error('设备SN必填')
+        if (deviceType !== pitDeviceType && serials.has(serialKey)) throw new Error('设备SN重复')
+        saveDeviceRecord(
+          { projectId, deviceType, name, deviceNo, regionName, contact, contactPhone, remark },
+          false, { regionName, pointName, code }, true,
+        )
+        names.add(nameKey)
+        if (serialKey) serials.add(serialKey)
+      } catch (error) {
+        throw new Error(deviceType + '第 ' + rowNo + ' 行：' + error.message)
+      }
+    }
+    savePitProject(projectId)
+  } catch (error) {
+    Object.assign(DB, previous)
+    throw error
+  }
+  return rows.length
 }
 
 function storeMonitorDevice(device, index, persist) {
@@ -465,7 +505,7 @@ export function getPitRuleDevices(projectId) {
   return projectId ? getAllDevices(projectId).filter((device) => device.deviceType === pitDeviceType && device.pointName) : []
 }
 
-function savePitDevice(device, index, { regionId, regionName = '', pointName = '', code, codes = [] } = {}) {
+function savePitDevice(device, index, { regionId, regionName = '', pointName = '', code, codes = [] } = {}, persist = true) {
   const projectId = device.projectId
   const name = pointName.trim()
   const typedRegionName = String(regionName || '').trim()
@@ -517,14 +557,14 @@ function savePitDevice(device, index, { regionId, regionName = '', pointName = '
   ]
   const previousDevice = DB.devices[index]
   if (previousDevice && previousDevice.deviceType !== pitDeviceType && !device.originalDevice &&
-      !device.id.startsWith('dev-pit-') && !device.id.startsWith('dev-custom-pit-')) {
+      !device.id.startsWith('dev-pit-') && !isStoredExtraDevice(device)) {
     device.originalDevice = { deviceNo: previousDevice.deviceNo, deviceType: previousDevice.deviceType }
   }
   if (point !== previousPoint) DB.points.push(point)
   if (point.id !== device.pointId) device.demo = false
   Object.assign(device, { regionId: region.id, regionName: region.name, pointId: point.id })
   try {
-    return storeMonitorDevice(device, index, true)
+    return storeMonitorDevice(device, index, persist)
   } catch (error) {
     if (point === previousPoint) point.monitoringItems = previousItems
     else DB.points.pop()
@@ -540,7 +580,7 @@ function savePitProject(projectId) {
   const bindings = Object.fromEntries(DB.devices
     .filter((device) => device.projectId === projectId && device.id.startsWith('dev-pit-'))
     .map((device) => [device.id, device]))
-  const extraDevices = DB.devices.filter((device) => device.projectId === projectId && (device.id.startsWith('dev-custom-pit-') || device.originalDevice))
+  const extraDevices = DB.devices.filter((device) => device.projectId === projectId && isStoredExtraDevice(device))
   savePitSite(projectId, { regions, points, bindings, extraDevices, demoInitialized: pitDemoEnsured.has(projectId) })
 }
 
@@ -653,7 +693,7 @@ export function removeDevice(id) {
     const [device] = DB.devices.splice(idx, 1)
     rememberPitDevice(device)
     try {
-      if (device.deviceType === pitDeviceType || device.id.startsWith('dev-custom-pit-') || device.originalDevice) savePitProject(device.projectId)
+      if (device.deviceType === pitDeviceType || isStoredExtraDevice(device)) savePitProject(device.projectId)
     } catch (error) {
       DB.devices.splice(idx, 0, device)
       throw error

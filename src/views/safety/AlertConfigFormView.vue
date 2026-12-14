@@ -89,8 +89,8 @@ const pushForm = reactive({
 
 function defaultRow(indicator = '') {
   return {
-    indicator, condition: isPit.value ? '大于等于' : '大于', threshold: '',
-    level: levelOptions[0], measure: '', stage: 'Warning',
+    indicator, condition: isPit.value ? '' : '大于', threshold: '',
+    level: isPit.value ? '一般预警' : levelOptions[0], measure: '', stage: 'Warning',
   }
 }
 
@@ -266,7 +266,7 @@ watch([() => route.fullPath, projectId], () => {
         <el-divider style="margin:20px 0 12px" />
         <div class="section-title">触发条件设置</div>
         <div style="margin-bottom:10px;font-size:12px;color:#999">配置预警指标的触发条件</div>
-        <div v-if="isPit" class="config-rule-tip">预警指标可选择一个或多个深基坑监测项，配置对所有监测设备生效。同一监测项可分别配置累计变化量和变化速率。</div>
+        <div v-if="isPit" class="config-rule-tip">按监测项、判定数据和预警等级添加条件。阈值可填正数、负数或 0，同一组分级阈值须使用相同的比较条件。</div>
         <div v-else class="config-rule-tip">说明：同一个设备的同一个指标只允许存在一条配置（含编辑保存），请勿重复添加同一设备的相同指标。</div>
         <el-table :data="thresholdRows" border size="small" style="width:100%">
           <el-table-column type="index" label="序号" width="50" align="center" />
@@ -290,6 +290,7 @@ watch([() => route.fullPath, projectId], () => {
             <template #header><span class="required-column-title">预警条件</span></template>
             <template #default="{ row }">
               <el-select v-model="row.condition" style="width:100%" size="small" aria-label="预警条件">
+                <el-option v-if="isPit && row.condition.startsWith('绝对值')" :label="row.condition + '（旧规则）'" :value="row.condition" disabled />
                 <el-option v-for="c in isPit ? pitAlertConditions : conditionOptions" :key="c" :label="c" :value="c" />
               </el-select>
             </template>
@@ -297,7 +298,7 @@ watch([() => route.fullPath, projectId], () => {
           <el-table-column :width="isPit ? 115 : 90">
             <template #header><span class="required-column-title">阈值</span></template>
             <template #default="{ row }">
-              <el-input v-model="row.threshold" placeholder="输入数值" size="small" aria-label="阈值">
+              <el-input v-model="row.threshold" :placeholder="isPit ? '可填负数' : '输入数值'" size="small" aria-label="阈值">
                 <template v-if="thresholdUnit(row)" #suffix>{{ thresholdUnit(row) }}</template>
               </el-input>
             </template>

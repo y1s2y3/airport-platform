@@ -91,6 +91,14 @@ function handleReset() {
 // 详情弹窗
 const detailVisible = ref(false)
 const detailItem = ref(null)
+const alertDepth = computed(() => {
+  const alert = detailItem.value
+  if (!alert?.hits?.length) return null
+  return alert.hits.find((hit) =>
+    alert.indicatorName?.endsWith('·' + pitMeasures[hit.key]) &&
+    hit.value === alert.currentValue && hit.threshold === alert.threshold &&
+    (!hit.alertLevel || hit.alertLevel === alert.level))?.depth ?? null
+})
 
 function viewDetail(row) {
   detailItem.value = row
@@ -249,9 +257,9 @@ watch(() => route.query.pitAlert, async (id) => {
           <div class="dr"><span class="dl">监测判定</span><span class="dv">{{ detailItem.pitStatus }}</span></div>
           <div class="dr"><span class="dl">判定依据</span><span class="dv">{{ detailItem.detail }}</span></div>
           <div v-if="detailItem.ruleName" class="dr"><span class="dl">阈值模板</span><span class="dv">{{ detailItem.ruleName }} · 第 {{ detailItem.ruleVersion }} 版</span></div>
-          <div v-for="(hit, index) in detailItem.hits" :key="index" class="dr">
-            <span class="dl">{{ pitMeasures[hit.key] }}</span>
-            <span class="dv">{{ hit.depth == null ? '' : hit.depth + ' m · ' }}{{ hit.value }} / {{ hit.threshold }}（{{ hit.level === 'Control' ? '控制' : '预警' }}）</span>
+          <div v-if="alertDepth !== null" class="dr">
+            <span class="dl">触发深度</span>
+            <span class="dv">{{ alertDepth }} m</span>
           </div>
         </template>
         <div class="dr"><span class="dl">发生时间</span><span class="dv">{{ detailItem.time }}</span></div>
