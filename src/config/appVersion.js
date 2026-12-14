@@ -17,6 +17,13 @@ export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
  */
 export const VERSION_CHANGELOG = [
   {
+    version: 'v3.1.1.37',
+    date: '2026-12-14',
+    highlights: [
+      '深基坑普通图表保留测点和日期筛选，监测区域和设备名称仅作用于表格。',
+    ],
+  },
+  {
     version: 'v3.1.1.36',
     date: '2026-12-14',
     highlights: [

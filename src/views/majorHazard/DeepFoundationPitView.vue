@@ -180,9 +180,9 @@ const ledger = computed(() => {
     rows.set(key, { key, point: snapshot, code: batch.code, source: batch.source, batch, status: batch.status })
   }
   const { regionName, pointCodes, deviceName } = filters.value
-  const regionSearch = regionName.trim().toLowerCase()
+  const regionSearch = viewMode.value === 'table' ? regionName.trim().toLowerCase() : ''
   const pointSet = new Set(pointCodes)
-  const deviceSearch = deviceName.trim().toLowerCase()
+  const deviceSearch = viewMode.value === 'table' ? deviceName.trim().toLowerCase() : ''
   return [...rows.values()]
     .filter((row) =>
       (!regionSearch || (row.point.regionName || '').toLowerCase().includes(regionSearch)) &&
@@ -535,7 +535,7 @@ function openAlert(alert) {
 
       <div class="pit-content">
     <div class="toolbar filters">
-      <template v-if="viewMode === 'table' || !isInclinometer">
+      <template v-if="viewMode === 'table'">
         <el-input v-model="filters.regionName" clearable placeholder="监测区域" aria-label="监测区域" style="width: 170px" />
         <el-input v-model="filters.deviceName" clearable placeholder="设备名称" aria-label="设备名称" style="width: 150px" />
       </template>
