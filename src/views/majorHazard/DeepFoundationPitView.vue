@@ -669,7 +669,7 @@ function openAlert(alert) {
                 </el-table>
               </template>
             </el-table-column>
-            <el-table-column label="测点名称" width="90">
+            <el-table-column label="测点编号" width="90">
               <template #default>{{ detailRow.point.name }}</template>
             </el-table-column>
             <el-table-column prop="seq" label="监测次数" width="82" align="center" />
