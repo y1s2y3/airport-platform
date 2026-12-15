@@ -84,7 +84,7 @@ function createHazardItem() {
     rectifier: getProjectRectifierLabel(props.todo?.detail?.project, props.todo?.detail?.inspectionCategory || '安全'),
     reviewer: getProjectReviewerLabel(props.todo?.detail?.project, props.todo?.detail?.inspectionCategory || '安全'),
     rectifyDeadline: '',
-    ...getInspectionCopyDefaults(props.todo?.detail?.projectId || props.todo?.detail?.project, props.todo?.detail?.inspectionCategory || '安全'),
+    ...getInspectionCopyDefaults(props.todo?.detail?.projectId || props.todo?.detail?.project, props.todo?.detail?.inspectionCategory || '安全', ''),
   }
 }
 
@@ -107,7 +107,8 @@ const inspectionForm = reactive({
 })
 
 const taskCategory = computed(() => normalizeInspectionCategories(props.todo?.detail?.inspectionCategories || props.todo?.detail?.inspectionCategory).join('、'))
-const { hazardCategoryOptions, hazardLevelOptions } = useInspectionHazardOptions(taskCategory, computed(() => inspectionForm.hazardItems))
+const { hazardCategoryOptions, hazardLevelOptions } = useInspectionHazardOptions(taskCategory, computed(() => inspectionForm.hazardItems),
+  () => props.todo?.detail?.projectId || props.todo?.detail?.project)
 
 /** 本次巡视项目：下发任务只带一个项目；保留多项目任务的兼容分支（与移动端一致） */
 const patrolProjectOptions = computed(() => {

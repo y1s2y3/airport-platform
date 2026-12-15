@@ -136,7 +136,7 @@ const currentCatItems = computed(() => {
 // 隐患列表（类似系统自建）
 const hazardItems = ref([])
 const taskCategory = computed(() => normalizeInspectionCategories(taskInfo.inspectionCategories || taskInfo.inspectionCategory).join('、'))
-const { hazardCategoryOptions, hazardLevelOptions } = useInspectionHazardOptions(taskCategory, hazardItems)
+const { hazardCategoryOptions, hazardLevelOptions } = useInspectionHazardOptions(taskCategory, hazardItems, () => taskInfo.projectId || taskInfo.project)
 
 function addHazard() {
   hazardItems.value.push({
@@ -148,7 +148,7 @@ function addHazard() {
     rectifyPerson: getProjectRectifierLabel(taskInfo.project, taskCategory.value),
     reviewPerson: getProjectReviewerLabel(taskInfo.project, taskCategory.value),
     rectifyDeadline: '',
-    ...getInspectionCopyDefaults(taskInfo.projectId || taskInfo.project, taskCategory.value),
+    ...getInspectionCopyDefaults(taskInfo.projectId || taskInfo.project, taskCategory.value, ''),
   })
 }
 

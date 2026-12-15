@@ -755,7 +755,7 @@ function prepareInspectionRectifications(task, hazardItems) {
     if (getMobileRectification(id) || savedIds.has(id) || added.some(({ record }) => record.id === id)) return
     const category = task.inspectionCategory || '安全'
     const project = task.projectId || task.project_id || task.project
-    const copyDefaults = getInspectionCopyDefaults(project, category)
+    const copyDefaults = getInspectionCopyDefaults(project, category, hazard.hazardLevel || '')
     const copyLabels = value => [...new Set((Array.isArray(value) ? value : String(value || '').split('、')).filter(Boolean))].join('、')
     const issueCcPersons = copyLabels(hazard.issueCcPersons ?? hazard.ccPersons ?? copyDefaults.issueCcPersons)
     const completionCcPersons = copyLabels(hazard.completionCcPersons ?? copyDefaults.completionCcPersons)

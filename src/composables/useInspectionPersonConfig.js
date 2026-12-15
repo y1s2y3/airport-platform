@@ -1,5 +1,5 @@
 import { reactive, watch } from 'vue'
-import { DEFAULT_INSPECTOR_LABEL, INSPECTION_CATEGORIES, resolveInspectionProjectId } from '../config/inspectionManagement'
+import { DEFAULT_INSPECTOR_LABEL, HAZARD_LEVELS, INSPECTION_CATEGORIES, resolveInspectionProjectId } from '../config/inspectionManagement'
 import { getDemoInspectionPeople, inspectionPeoplePool } from '../mock/inspectionPeople'
 import { COC_PROJECT_OPTIONS } from '../config/projectOptions'
 import { listSysUsers } from '../mock/sysUsers'
@@ -19,6 +19,17 @@ export const INSPECTION_PERSON_CONFIG_GROUPS = [
   { value: '安全', label: '安全、其他' },
   { value: '质量', label: '质量' },
 ]
+export const INSPECTION_COMPLETION_CC_GROUPS = {
+  安全: [
+    { key: 'majorCompletionCcIds', label: 'Ⅰ重大隐患', levels: [HAZARD_LEVELS[0], '重大', '重大隐患'] },
+    { key: 'focusedCompletionCcIds', label: 'Ⅱ较大／重点关注', levels: [HAZARD_LEVELS[1], '较大', '较大隐患', '重大关注', '重点关注'] },
+  ],
+  质量: [
+    { key: 'majorCompletionCcIds', label: 'A 级', levels: ['A'] },
+    { key: 'focusedCompletionCcIds', label: 'B／C 级', levels: ['B', 'C'] },
+  ],
+}
+
 export const INSPECTION_COPY_FIELDS = [
   { key: 'issueCcPersons', configKey: 'issueCcIds', label: '下发整改单抄送人' },
   { key: 'completionCcPersons', configKey: 'completionCcIds', label: '整改单完成抄送人' },
@@ -40,6 +51,10 @@ export function inspectionPersonIds(value) {
   return [...new Set((Array.isArray(value) ? value : [value]).filter(Boolean))]
 }
 function normalizePeople(config) {
+  const completionCcIds = inspectionPersonIds(config.completionCcIds)
+  const [majorRecipient, focusedRecipient] = config.inspectionCategory === '质量'
+    ? ['quality-hq-manager', 'quality-reviewer']
+    : [`manager-${config.projectId}`, getDemoInspectionPeople(config.projectId).reviewer.id]
   return {
     ...config,
     rectifierId: inspectionPersonIds(config.rectifierId),
@@ -50,7 +65,9 @@ function normalizePeople(config) {
     directorId: inspectionPersonIds(config.directorId || 'quality-director'),
     departmentHeadId: inspectionPersonIds(config.departmentHeadId || 'project-department-head'),
     issueCcIds: inspectionPersonIds(config.issueCcIds ?? config.managerId),
-    completionCcIds: inspectionPersonIds(config.completionCcIds),
+    completionCcIds,
+    majorCompletionCcIds: inspectionPersonIds(config.majorCompletionCcIds ?? (completionCcIds.length ? completionCcIds : [majorRecipient])),
+    focusedCompletionCcIds: inspectionPersonIds(config.focusedCompletionCcIds ?? (completionCcIds.length ? completionCcIds : [focusedRecipient])),
   }
 }
 const defaults = COC_PROJECT_OPTIONS.flatMap(project => INSPECTION_PERSON_CONFIG_GROUPS.map(({ value: inspectionCategory }) => {
@@ -101,13 +118,28 @@ export function getInspectorById(id) {
     || listInspectionPersonCandidates().find(person => person.id === id)
 }
 export function getConfiguredPersonLabel(project, category, field) {
-  return inspectionPersonIds(getInspectionPersonConfig(project, category)?.[field])
-    .map(getInspectorById).filter(Boolean).map(person => `${person.name}（${person.role}）`).join('、')
+  return formatInspectionPersonIds(getInspectionPersonConfig(project, category)?.[field])
 }
-export function getInspectionCopyDefaults(project, category = '安全') {
+
+function formatInspectionPersonIds(ids) {
+  return inspectionPersonIds(ids).map(getInspectorById).filter(Boolean)
+    .map(person => `${person.name}（${person.role}）`).join('、')
+}
+
+export function getInspectionCompletionCcDefault(project, category, hazardLevel) {
+  if (!hazardLevel) return ''
+  const config = getInspectionPersonConfig(project, category)
+  const group = INSPECTION_COMPLETION_CC_GROUPS[personnelCategory(category)]?.find(({ levels }) => levels.includes(hazardLevel))
+  const ids = group ? config?.[group.key] : undefined
+  return formatInspectionPersonIds(ids ?? config?.completionCcIds)
+}
+
+export function getInspectionCopyDefaults(project, category = '安全', hazardLevel) {
   return {
     issueCcPersons: getConfiguredPersonLabel(project, category, 'issueCcIds'),
-    completionCcPersons: getConfiguredPersonLabel(project, category, 'completionCcIds'),
+    completionCcPersons: hazardLevel === undefined
+      ? getConfiguredPersonLabel(project, category, 'completionCcIds')
+      : getInspectionCompletionCcDefault(project, category, hazardLevel),
   }
 }
 export function getProjectInspectorLabel(project, category = '安全') {
@@ -145,8 +177,10 @@ export function saveInspectionPersonConfig(projectId, data, category = '安全')
 export function saveInspectionCopyConfig(projectId, category, recipients) {
   const config = getInspectionPersonConfig(projectId, category)
   if (!config) return false
-  for (const { configKey } of INSPECTION_COPY_FIELDS) {
-    config[configKey] = inspectionPersonIds(recipients[configKey]).filter(id => getInspectorById(id))
+  const groups = INSPECTION_COMPLETION_CC_GROUPS[personnelCategory(category)] ?? []
+  const fields = ['issueCcIds', ...groups.map(group => group.key)]
+  for (const key of fields) {
+    if (recipients[key] !== undefined) config[key] = inspectionPersonIds(recipients[key]).filter(id => getInspectorById(id))
   }
   return true
 }

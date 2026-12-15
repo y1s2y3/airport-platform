@@ -50,7 +50,6 @@ const form = ref({
 })
 
 const { selectedCategory } = useInspectionCategoryForm(form)
-const { hazardCategoryOptions, hazardLevelOptions } = useInspectionHazardOptions(selectedCategory, computed(() => form.value.hazardItems))
 
 /**
  * 所属项目可选范围：指挥部级可选全部项目；项目级直接带出当前项目且不允许选择。
@@ -76,6 +75,7 @@ const companionOptions = ['刘工（安全员）', '陈工（技术员）', '周
 
 const selectedCompanion = ref('')
 const selectedProjectId = computed(() => projectOptions.value.find(item => item.label === form.value.project)?.id || resolveInspectionProjectId(form.value.project))
+const { hazardCategoryOptions, hazardLevelOptions } = useInspectionHazardOptions(selectedCategory, computed(() => form.value.hazardItems), selectedProjectId)
 const majorHazardOptions = computed(() => form.value.project ? getMajorHazardLedgerOptions(selectedProjectId.value) : [])
 
 function toggleInspectionCategory(category) {
@@ -107,7 +107,7 @@ function addHazard() {
     rectifyPerson: defaultRectifier,
     reviewPerson: defaultReviewer,
     rectifyDeadline: '',
-    ...getInspectionCopyDefaults(selectedProjectId.value, selectedCategory.value),
+    ...getInspectionCopyDefaults(selectedProjectId.value, selectedCategory.value, ''),
   })
 }
 
@@ -115,7 +115,7 @@ watch(() => form.value.project, project => {
   form.value.hazardItems.forEach(item => {
     item.rectifyPerson = getProjectRectifierLabel(project, selectedCategory.value)
     item.reviewPerson = getProjectReviewerLabel(project, selectedCategory.value)
-    Object.assign(item, getInspectionCopyDefaults(project, selectedCategory.value))
+    Object.assign(item, getInspectionCopyDefaults(project, selectedCategory.value, item.hazardLevel))
   })
   form.value.majorHazardLedgerId = ''
   form.value.majorHazardSourceId = ''

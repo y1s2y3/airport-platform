@@ -53,7 +53,7 @@ function createHazardItem() {
     rectifyPerson: getProjectRectifierLabel(projectLabel.value, selectedCategory.value),
     reviewPerson: getProjectReviewerLabel(projectLabel.value, selectedCategory.value),
     rectifyDeadline: '',
-    ...getInspectionCopyDefaults(projectId.value, selectedCategory.value),
+    ...getInspectionCopyDefaults(projectId.value, selectedCategory.value, ''),
   }
 }
 
@@ -74,7 +74,7 @@ const form = ref({
 })
 
 const { selectedCategory } = useInspectionCategoryForm(form)
-const { hazardCategoryOptions, hazardLevelOptions } = useInspectionHazardOptions(selectedCategory, computed(() => form.value.hazardItems))
+const { hazardCategoryOptions, hazardLevelOptions } = useInspectionHazardOptions(selectedCategory, computed(() => form.value.hazardItems), projectId)
 
 const submitting = ref(false)
 
@@ -91,7 +91,7 @@ watch(projectId, project => {
   for (const hazard of form.value.hazardItems) {
     hazard.rectifyPerson = getProjectRectifierLabel(project, selectedCategory.value)
     hazard.reviewPerson = getProjectReviewerLabel(project, selectedCategory.value)
-    Object.assign(hazard, getInspectionCopyDefaults(project, selectedCategory.value))
+    Object.assign(hazard, getInspectionCopyDefaults(project, selectedCategory.value, hazard.hazardLevel))
   }
   form.value.majorHazardLedgerId = ''
   form.value.majorHazardSourceId = ''

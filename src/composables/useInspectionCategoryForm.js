@@ -1,7 +1,7 @@
-import { computed, unref, watch } from 'vue'
+import { computed, toValue, unref, watch } from 'vue'
 import { getHazardCategoryOptions, getHazardLevels, INSPECTION_CATEGORIES } from '../config/inspectionManagement'
 
-import { getProjectRectifierLabel, getProjectReviewerLabel, getInspectionCopyDefaults } from './useInspectionPersonConfig'
+import { getProjectRectifierLabel, getProjectReviewerLabel, getInspectionCopyDefaults, getInspectionCompletionCcDefault } from './useInspectionPersonConfig'
 import { selectedProjectId } from './useCurrentProject'
 
 /** 新表单单选，历史数组仅用于回显，不擅自选择复合分类中的第一项。 */
@@ -19,22 +19,29 @@ export function useInspectionCategoryForm(source) {
         const project = form().projectId || form().project || selectedProjectId.value
         hazard.rectifyPerson = getProjectRectifierLabel(project, category)
         hazard.reviewPerson = getProjectReviewerLabel(project, category)
-        Object.assign(hazard, getInspectionCopyDefaults(project, category))
         if (!categories.includes(hazard.hazardCategory)) hazard.hazardCategory = ''
         if (!levels.includes(hazard.hazardLevel)) hazard.hazardLevel = ''
+        Object.assign(hazard, getInspectionCopyDefaults(project, category, hazard.hazardLevel))
       }
     },
   })
   return { selectedCategory }
 }
 
-export function useInspectionHazardOptions(categorySource, hazardsSource) {
+export function useInspectionHazardOptions(categorySource, hazardsSource, projectSource) {
   const hazardCategoryOptions = computed(() => INSPECTION_CATEGORIES.includes(unref(categorySource)) ? getHazardCategoryOptions(unref(categorySource)) : [])
   const hazardLevelOptions = computed(() => INSPECTION_CATEGORIES.includes(unref(categorySource)) ? getHazardLevels(unref(categorySource)) : [])
   // 配置停用/调整后，未提交表单及时清理无效选项，历史已提交记录不受影响。
   watch(hazardCategoryOptions, options => {
     for (const hazard of unref(hazardsSource) || []) {
       if (hazard.hazardCategory && !options.some(item => item.value === hazard.hazardCategory)) hazard.hazardCategory = ''
+    }
+  })
+  watch(() => new Map((unref(hazardsSource) || []).map(hazard => [hazard, hazard.hazardLevel])), (levels, previous) => {
+    for (const [hazard, level] of levels) {
+      if (level !== previous.get(hazard)) {
+        hazard.completionCcPersons = getInspectionCompletionCcDefault(toValue(projectSource), unref(categorySource), level)
+      }
     }
   })
   return { hazardCategoryOptions, hazardLevelOptions }

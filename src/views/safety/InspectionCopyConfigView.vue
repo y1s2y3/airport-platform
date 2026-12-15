@@ -6,6 +6,8 @@ import { useCurrentProject } from '../../composables/useCurrentProject'
 import {
   getConfiguredPersonLabel,
   getInspectionPersonConfig,
+  INSPECTION_COMPLETION_CC_GROUPS,
+  INSPECTION_PERSON_CONFIG_GROUPS,
   inspectionPersonIds,
   listInspectionPersonCandidates,
   saveInspectionCopyConfig,
@@ -15,13 +17,17 @@ import { getInspectionVoidConfig, inspectionVoidApproverOptions, saveInspectionV
 const { isHqSelected } = useCurrentProject()
 const editingProjectId = ref('')
 const drafts = reactive({})
-const columns = [
-  { category: '安全', key: 'issueCcIds', label: '安全/其他下发整改单抄送人' },
-  { category: '质量', key: 'issueCcIds', label: '质量下发整改单抄送人' },
-  { category: '安全', key: 'completionCcIds', label: '安全/其他整改完成抄送人' },
-  { category: '质量', key: 'completionCcIds', label: '质量整改完成抄送人' },
-]
-const categories = ['安全', '质量']
+const categoryGroups = INSPECTION_PERSON_CONFIG_GROUPS.map(({ value: category, label }) => ({
+  category,
+  label,
+  columns: [
+    { key: 'issueCcIds', label: '下发整改单抄送人' },
+    ...INSPECTION_COMPLETION_CC_GROUPS[category].map(group => ({
+      key: group.key,
+      label: `整改完成抄送人（${group.label}）`,
+    })),
+  ],
+}))
 const projectKeyword = ref('')
 const recipientKeyword = ref('')
 const currentPage = ref(1)
@@ -31,9 +37,9 @@ const filteredProjects = computed(() => {
   const recipientQuery = recipientKeyword.value.trim().toLowerCase()
   return COC_PROJECT_OPTIONS.filter(project => {
     if (projectQuery && ![project.label, project.fullName].join(' ').toLowerCase().includes(projectQuery)) return false
-    return !recipientQuery || columns.some(column =>
-      getConfiguredPersonLabel(project.id, column.category, column.key).toLowerCase().includes(recipientQuery),
-    )
+    return !recipientQuery || categoryGroups.some(({ category, columns }) => columns.some(({ key }) =>
+      getConfiguredPersonLabel(project.id, category, key).toLowerCase().includes(recipientQuery),
+    ))
   })
 })
 const pagedProjects = computed(() => {
@@ -60,10 +66,9 @@ function saveVoidApprovers() {
 
 function edit(projectId) {
   if (!isHqSelected.value || editingProjectId.value) return
-  for (const category of categories) {
+  for (const { category, columns } of categoryGroups) {
     const config = getInspectionPersonConfig(projectId, category)
-    drafts[category] = Object.fromEntries(columns.filter(column => column.category === category)
-      .map(({ key }) => [key, inspectionPersonIds(config?.[key])]))
+    drafts[category] = Object.fromEntries(columns.map(({ key }) => [key, inspectionPersonIds(config?.[key])]))
   }
   editingProjectId.value = projectId
 }
@@ -74,7 +79,7 @@ function cancel() {
 
 function save(projectId) {
   if (!isHqSelected.value || editingProjectId.value !== projectId) return
-  for (const category of categories) saveInspectionCopyConfig(projectId, category, drafts[category])
+  for (const { category } of categoryGroups) saveInspectionCopyConfig(projectId, category, drafts[category])
   cancel()
   ElMessage.success('人员配置已保存')
 }
@@ -111,7 +116,7 @@ watch(isHqSelected, selected => {
     </section>
     <section class="copy-config-card" aria-label="项目抄送人">
       <h4>项目抄送人</h4>
-      <p class="copy-config-tip">按项目配置四组名单。每组可多选或留空，保存后自动带入新整改单。</p>
+      <p class="copy-config-tip">各项目分别配置安全、其他类与质量类的收件人。整改完成抄送按隐患等级选择名单，每组均可多选。安全、其他的Ⅱ较大／重点关注对应表单中的「Ⅱ重点关注的一般隐患」。</p>
       <el-form class="config-filters" inline @submit.prevent>
         <el-form-item label="项目名称">
           <el-input v-model="projectKeyword" :disabled="!!editingProjectId" placeholder="搜索项目名称" clearable />
@@ -127,26 +132,28 @@ watch(isHqSelected, selected => {
         <el-table-column prop="label" label="项目名称" min-width="155">
           <template #default="{ row }"><span :title="row.fullName || row.label">{{ row.label }}</span></template>
         </el-table-column>
-        <el-table-column
-          v-for="column in columns"
-          :key="column.label"
-          :label="column.label"
-          min-width="185"
-        >
-          <template #default="{ row }">
-            <el-select
-              v-if="row.id === editingProjectId"
-              v-model="drafts[column.category][column.key]"
-              :aria-label="column.label"
-              placeholder="请选择人员"
-              multiple
-              filterable
-              clearable
-            >
-              <el-option v-for="person in listInspectionPersonCandidates()" :key="person.id" :label="`${person.name}（${person.role}）`" :value="person.id" />
-            </el-select>
-            <span v-else class="copy-recipient-text">{{ getConfiguredPersonLabel(row.id, column.category, column.key) || '未配置' }}</span>
-          </template>
+        <el-table-column v-for="group in categoryGroups" :key="group.category" :label="group.label" header-align="center">
+          <el-table-column
+            v-for="column in group.columns"
+            :key="column.key"
+            :label="column.label"
+            :min-width="column.key === 'issueCcIds' ? 155 : 180"
+          >
+            <template #default="{ row }">
+              <el-select
+                v-if="row.id === editingProjectId"
+                v-model="drafts[group.category][column.key]"
+                :aria-label="`${group.label}${column.label}`"
+                placeholder="请选择人员"
+                multiple
+                filterable
+                clearable
+              >
+                <el-option v-for="person in listInspectionPersonCandidates()" :key="person.id" :label="`${person.name}（${person.role}）`" :value="person.id" />
+              </el-select>
+              <span v-else class="copy-recipient-text">{{ getConfiguredPersonLabel(row.id, group.category, column.key) || '未配置' }}</span>
+            </template>
+          </el-table-column>
         </el-table-column>
         <el-table-column label="操作" width="110" fixed="right" align="center">
           <template #default="{ row }">
