@@ -315,7 +315,7 @@ export const ASSESSMENT_INDICATORS = [
     name: '监理例会上报完成率',
     cap: 10,
     value_unit: '百分比',
-    calc_rule: '每月 1 日统计上月。监理例会每周 1 次，应召开次数 = 当月自然周数（周一至周日为一周，跨月周按周一所在月归属）；已上报 = 当月已提交监理例会纪要的次数。完成率 = 已上报次数 / 应召开次数',
+    calc_rule: '每月 1 日统计上月。监理例会每周 1 次（统一周四召开），应召开次数 = 周四落在当月的自然周数（周一至周日为一周，跨月周按该周周四所在月归属）；已上报 = 当月已提交监理例会纪要的次数。完成率 = 已上报次数 / 应召开次数',
     not_involved: '应召开例会次数为 0',
     bands: [
       { min: 100, max: 100, min_inclusive: true, max_inclusive: true, deduct: 0 },

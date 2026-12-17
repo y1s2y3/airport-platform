@@ -49,14 +49,6 @@ function formatUnitText(value) {
 /** 当前分档弹窗对应指标的单位（自带值优先，兼容 band_unit 覆盖值）。 */
 const bandUnit = computed(() => formatUnitText(bandRow.value?.band_unit || bandRow.value?.value_unit))
 
-/**
- * 扣分上限展示精度：整数直接显示整数（如 13），非整数保留 1 位小数（如 6.5）。
- * 用户 2026-11-10 要求扣分上限尽量用整数配置。
- */
-function capPrecision(value) {
-  return Number.isInteger(Number(value) || 0) ? 0 : 1
-}
-
 const groups = ref([])
 const bandVisible = ref(false)
 const bandRow = ref(null)
@@ -150,25 +142,6 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
 function toggleRowEnabled(row, enabled) {
   row.enabled = enabled
   if (enabled && Number(row.cap) <= 0) row.cap = 5
-}
-
-function groupEnabledCount(group) {
-  return (group.indicators || []).filter(isRowEnabled).length
-}
-
-function groupAllEnabled(group) {
-  const total = (group.indicators || []).length
-  return total > 0 && groupEnabledCount(group) === total
-}
-
-function groupPartialEnabled(group) {
-  const count = groupEnabledCount(group)
-  return count > 0 && count < (group.indicators || []).length
-}
-
-/** 整类启用/关闭：批量设置该分类下所有指标 */
-function toggleGroupEnabled(group, enabled) {
-  ;(group.indicators || []).forEach((row) => toggleRowEnabled(row, enabled))
 }
 
 /** 已关闭的指标整行置灰 */
@@ -281,18 +254,6 @@ function syncRowBands(indicatorId) {
           <b class="group-total-value">{{ groupCapTotal(group) }}</b>
           <span>分</span>
         </span>
-        <span class="group-switch">
-          <span class="group-switch-state">
-            已启用 {{ groupEnabledCount(group) }}/{{ group.indicators.length }}{{ groupPartialEnabled(group) ? '（部分）' : '' }}
-          </span>
-          <el-switch
-            :model-value="groupAllEnabled(group)"
-            :disabled="!editable"
-            size="small"
-            :aria-label="`整类启用 ${group.name}`"
-            @change="(value) => toggleGroupEnabled(group, value)"
-          />
-        </span>
       </div>
       <el-table :data="group.indicators" size="small" border empty-text="暂无指标" :row-class-name="rowClassName">
         <el-table-column label="指标" min-width="210" show-overflow-tooltip>
@@ -318,8 +279,8 @@ function syncRowBands(indicatorId) {
               v-model="row.cap"
               :min="0"
               :max="100"
-              :step="1"
-              :precision="capPrecision(row.cap)"
+              :step="0.5"
+              :precision="1"
               :disabled="!isRowEnabled(row)"
               size="small"
               controls-position="right"
@@ -359,17 +320,17 @@ function syncRowBands(indicatorId) {
         <el-table-column label="序号" type="index" width="60" align="center" />
         <el-table-column :label="`最小值（不含${bandUnit ? `，${bandUnit}` : ''}）`" width="170" align="center">
           <template #default="{ row }">
-            <el-input-number v-model="row.min" :step="1" size="small" controls-position="right" style="width: 130px" />
+            <el-input-number v-model="row.min" :step="0.1" :precision="1" size="small" controls-position="right" style="width: 130px" />
           </template>
         </el-table-column>
         <el-table-column :label="`最大值（含${bandUnit ? `，${bandUnit}` : ''}）`" width="170" align="center">
           <template #default="{ row }">
-            <el-input-number v-model="row.max" :step="1" size="small" controls-position="right" style="width: 130px" />
+            <el-input-number v-model="row.max" :step="0.1" :precision="1" size="small" controls-position="right" style="width: 130px" />
           </template>
         </el-table-column>
         <el-table-column label="扣分" width="150" align="center">
           <template #default="{ row }">
-            <el-input-number v-model="row.deduct" :min="0" :step="1" :precision="capPrecision(row.deduct)" size="small" controls-position="right" style="width: 120px" />
+            <el-input-number v-model="row.deduct" :min="0" :step="0.1" :precision="1" size="small" controls-position="right" style="width: 120px" />
           </template>
         </el-table-column>
         <el-table-column label="操作" width="90" align="center">
