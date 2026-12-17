@@ -4,10 +4,10 @@
  * - 由 scripts/bump-pages-version.mjs 在发布流水线中递增 patch
  */
 
-export const APP_VERSION_BASE = '3.1.1'
+export const APP_VERSION_BASE = '4.1.1'
 
 /** GitHub Pages 发布序号（从 0 开始；仓库内为「当前即将发布 / 下一版」序号） */
-export const APP_VERSION_PATCH = 41
+export const APP_VERSION_PATCH = 1
 
 export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
 
@@ -16,6 +16,21 @@ export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
  * highlights 宜短句，便于页头问号弹窗快速阅读
  */
 export const VERSION_CHANGELOG = [
+  {
+    version: 'v4.1.1.1',
+    date: '2026-12-17',
+    highlights: [
+      '版本号调整：由 3.1.1 系列切换至 4.1.1 系列，自 4.1.1.1 起重新计数。',
+    ],
+  },
+  {
+    version: 'v3.1.1.41',
+    date: '2026-12-17',
+    highlights: [
+      '考核项目：「全部指标」改为独立的「是否参与评分」开关，不与各行指标开关联动，关闭后该项目整体不纳入排名。',
+      '考核项目与等级配置增加未保存拦截：切换菜单、路由或刷新关闭前弹确认。',
+    ],
+  },
   {
     version: 'v3.1.1.40',
     date: '2026-12-17',

@@ -6,6 +6,7 @@ import { isHazardSamplingIndicatorVisible } from '../../config/hazardSamplingVis
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox, ElSwitch, ElTableColumn } from 'element-plus'
+import { CirclePlus, Delete } from '@element-plus/icons-vue'
 import { useCurrentProject } from '../../composables/useCurrentProject'
 import { projectStatusOptions } from '../../mock/projectBasicInfo'
 import {
@@ -231,15 +232,18 @@ function resetGrades() {
   dirty.value = false
 }
 
-/** 新增档位：在最低档下方追加一档空白行（名称「新档位」、默认灰色） */
-function addGrade() {
-  grades.value.push({ id: `g-new-${Date.now()}`, name: '新档位', min: 0, max: 0, color: '#909399', min_cmp: 'gt', max_cmp: 'lte' })
+/** 在当前分档下方新增一档（min 预填当前档 max，首尾相接；最高档 100 不显示新增） */
+function addGradeAfter(index) {
+  const prev = grades.value[index]
+  const min = Number(prev?.max ?? 0)
+  grades.value.splice(index + 1, 0, { id: `g-new-${Date.now()}`, name: '新档位', min, max: min, color: '#909399', min_cmp: 'gt', max_cmp: 'lte' })
 }
 
-/** 删除档位：至少保留一档 */
+/** 删除档位：0 档与 100 档固定不可删（按钮不渲染），其余可删 */
 function removeGrade(index) {
-  if (grades.value.length <= 1) {
-    ElMessage.warning('至少保留一个等级档位')
+  const row = grades.value[index]
+  if (!row || Number(row.min) === 0 || Number(row.max) === 100) {
+    ElMessage.warning('最低档（0）与最高档（100）固定，不支持删除')
     return
   }
   grades.value.splice(index, 1)
@@ -335,21 +339,21 @@ function removeGrade(index) {
             </div>
             <div class="band-line">
               <el-input-number v-model="row.min" :min="0" :max="100" :controls="false" :disabled="!canSave || row.min === 0" />
-              <el-select v-model="row.min_cmp" class="band-op" :disabled="!canSave || index === 0 || row.min === 0">
-                <el-option label="≤" value="gte" />
-                <el-option label="<" value="gt" />
-              </el-select>
+              <span class="band-cmp-tag" :class="{ 'is-incl': row.min_cmp === 'gte' }">{{ row.min_cmp === 'gte' ? '≤' : '<' }}</span>
               <span class="band-name">分数</span>
-              <el-select v-model="row.max_cmp" class="band-op" disabled>
-                <el-option label="≤" value="lte" />
-                <el-option label="<" value="lt" />
-              </el-select>
+              <span class="band-cmp-tag is-incl">≤</span>
               <el-input-number v-model="row.max" :min="0" :max="100" controls-position="right" :disabled="!canSave || row.max === 100" />
             </div>
-            <el-button class="grade-del" text type="danger" :disabled="!canSave || grades.length <= 1" @click="removeGrade(index)">删除</el-button>
+            <div class="grade-ops">
+              <el-tooltip v-if="row.max !== 100" content="在当前分档下方新增一档" placement="top">
+                <el-button class="grade-op grade-op-add" link type="primary" :icon="CirclePlus" :disabled="!canSave" :aria-label="`在 ${row.name} 下方新增`" @click="addGradeAfter(index)" />
+              </el-tooltip>
+              <el-tooltip v-if="row.min !== 0 && row.max !== 100" content="删除该分档" placement="top">
+                <el-button class="grade-op" link type="danger" :icon="Delete" :disabled="!canSave" :aria-label="`删除 ${row.name}`" @click="removeGrade(index)" />
+              </el-tooltip>
+            </div>
           </div>
           <div class="grade-footer">
-            <el-button :disabled="!canSave" @click="addGrade">新增档位</el-button>
             <el-button type="primary" :disabled="!canSave" @click="saveGrades">保存</el-button>
             <el-button :disabled="!canSave" @click="resetGrades">取消</el-button>
           </div>
@@ -417,7 +421,11 @@ function removeGrade(index) {
 .grade-head { margin-bottom: 12px; font-weight: 600; }
 .grade-col-name, .grade-name { width: 180px; flex: none; }
 .grade-col-color, .grade-color { width: 56px; flex: none; }
-.grade-col-op { width: 64px; flex: none; }
+.grade-col-op, .grade-ops { width: 76px; flex: none; display: flex; gap: 4px; align-items: center; }
+.grade-op { padding: 4px; }
+.grade-op-add { color: #409eff; }
+.grade-op-add:hover { color: #409eff; }
+.band-cmp-tag { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 4px; background: #f0f2f5; color: #475467; font-size: 12px; font-weight: 600; }
 .grade-name { display: flex; flex-direction: column; }
 .grade-input-error :deep(.el-input__wrapper) { box-shadow: 0 0 0 1px #f56c6c inset; }
 .grade-footer { display: flex; justify-content: center; gap: 12px; margin-top: 28px; }
