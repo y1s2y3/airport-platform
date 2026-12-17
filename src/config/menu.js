@@ -308,7 +308,7 @@ const rawMenuTree = [
     levels: 'both',
     children: [
       { key: 'assessment-rank', label: '考核排名', icon: 'DataLine', path: '/assessment/rank', name: 'AssessmentRank', component: 'AssessmentRankView', levels: 'both', description: '指挥部看已纳入项目的月排名；项目只看本项目得分、扣分和自己的名次。' },
-      { key: 'assessment-indicators', label: '指标配置', icon: 'DataAnalysis', path: '/assessment/indicators', name: 'AssessmentIndicators', component: 'AssessmentTypeIndicatorView', levels: 'both', description: '前期 / 在建 / 收尾三类共用同一套指标池：每类页签列出全部指标，用开关决定该指标是否参与本类考核，启用指标可配扣分上限与分档（已启用合计须为 100 分）。' },
+      { key: 'assessment-indicators', label: '指标配置', icon: 'DataAnalysis', path: '/assessment/indicators', name: 'AssessmentIndicators', component: 'AssessmentTypeIndicatorView', levels: 'both', description: '在建 / 收尾两类共用同一套指标池：每类页签列出全部指标，用开关决定该指标是否参与本类考核，启用指标可配扣分上限与分档（已启用合计须为 100 分）。' },
       { key: 'assessment-grades', label: '等级配置', icon: 'Star', path: '/assessment/grades', name: 'AssessmentGrades', component: 'AssessmentConfigView', levels: 'hq', description: '指挥部配置优、良、中、差的名称、颜色和分数区间。' },
       { key: 'assessment-projects', label: '考核项目', icon: 'Tickets', path: '/assessment/projects', name: 'AssessmentProjects', component: 'AssessmentConfigView', levels: 'hq', description: '指挥部勾选纳入月排名的项目。' },
     ],
@@ -715,7 +715,7 @@ export const hiddenRoutes = [
   { key: 'safety-plan-detail', path: '/safety-inspection/plan/:id', name: 'InspectionPlanDetail', component: 'InspectionPlanDetailView', label: '巡检任务详情', sidebarKey: 'safety-plan' },
   { key: 'safety-task-detail', path: '/safety-inspection/task/:id', name: 'InspectionTaskDetail', component: 'InspectionTaskDetailView', label: '巡检任务详情', sidebarKey: 'safety-task-manage' },
   { key: 'safety-hazard-detail', path: '/safety-inspection/hazard/:id', name: 'SafetyHazardDetail', component: 'SafetyHazardDetailView', label: '隐患详情', sidebarKey: 'safety-hazard' },
-  { key: 'weekly-report-detail', path: '/weekly-report/:id', name: 'WeeklyReportDetail', component: 'WeeklyReportDetailView', label: '周报详情', sidebarKey: 'weekly-report' },
+  { key: 'weekly-report-detail', path: '/weekly-report/:id', name: 'WeeklyReportDetail', component: 'WeeklyReportScreenView', label: '周报切页', sidebarKey: 'weekly-report' },
 
   // 移动巡检子页
   { key: 'mobile-task-create', path: '/mobile/tasks/create', name: 'MobileTaskCreate', component: 'MobileTaskCreateView', label: '新建巡检', sidebarKey: 'mobile-safety-inspection' },
@@ -922,7 +922,7 @@ export const viewLoaders = {
   AssessmentConfigView: () => import('../views/assessment/AssessmentConfigView.vue'),
   AssessmentTypeIndicatorView: () => import('../views/assessment/AssessmentTypeIndicatorView.vue'),
   WeeklyReportListView: () => import('../views/weekly/WeeklyReportListView.vue'),
-  WeeklyReportDetailView: () => import('../views/weekly/WeeklyReportDetailView.vue'),
+  WeeklyReportScreenView: () => import('../views/weekly/WeeklyReportScreenView.vue'),
   PersonalCenterView: () => import('../views/PersonalCenterView.vue'),
   PersonalCenterTodoHandleView: () => import('../views/PersonalCenterTodoHandleView.vue'),
   PersonalCenterStartedEditView: () => import('../views/PersonalCenterStartedEditView.vue'),

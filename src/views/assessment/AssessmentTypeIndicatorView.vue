@@ -1,28 +1,39 @@
 <script setup>
 import { isHazardSamplingIndicatorVisible } from '../../config/hazardSamplingVisibility.js'
+import { isProjectIncluded } from '../../mock/assessmentScore'
 /**
- * 指标配置（按前期 / 在建 / 收尾三类分页配置，页签为按钮样式）。
+ * 指标配置（按在建 / 收尾两类分页配置，页签为按钮样式）。
  * 三类共用同一套指标池：每类页面**列出全部指标**，用「启用」开关决定该指标在本类是否参与考核；
  * 可调整启用指标的扣分上限与扣分分档，保存时校验该类已启用指标合计为 100 分。指挥部可编辑，项目级只读。
  */
-import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
-import { Plus, Delete, RefreshLeft } from '@element-plus/icons-vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Delete } from '@element-plus/icons-vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { useCurrentProject } from '../../composables/useCurrentProject'
 import {
   ASSESSMENT_TYPES,
+  getProjectAssessmentType,
   listTypeIndicators,
-  resetTypeIndicatorBands,
   saveTypeIndicatorBands,
   saveTypeIndicatorConfig,
 } from '../../mock/assessmentScore'
 
-const { isHqSelected } = useCurrentProject()
+const { isHqSelected, selectedProjectId } = useCurrentProject()
 
+// 考核类型只有「在建 / 收尾」两类（用户 2026-12-08 起取消前期类型）
 const assessmentTypes = ASSESSMENT_TYPES
-const typeId = ref(ASSESSMENT_TYPES[0]?.id || 'pre')
-const typeMeta = computed(() => assessmentTypes.find((item) => item.id === typeId.value) || assessmentTypes[0])
+const typeId = ref(ASSESSMENT_TYPES[0]?.id || 'build')
+/** 生效的考核类型：指挥部按页签切换；项目级固定为该项目对应类型（在建 / 收尾），只展示一个页面 */
+const activeTypeId = computed(() =>
+  isHqSelected.value ? typeId.value : getProjectAssessmentType(selectedProjectId.value) || 'build',
+)
+const typeMeta = computed(() => assessmentTypes.find((item) => item.id === activeTypeId.value) || assessmentTypes[0])
 const editable = computed(() => isHqSelected.value)
+/** 项目级且该项目在考核项目矩阵中所有指标均为关 → 整页空态 */
+const projectExcluded = computed(() =>
+  !isHqSelected.value && !isProjectIncluded(selectedProjectId.value, { includeHidden: false }),
+)
 
 /**
  * 指标单位展示：内置「百分比」显示为 %，其余自定义单位按录入文本原样展示。
@@ -51,23 +62,36 @@ const bandVisible = ref(false)
 const bandRow = ref(null)
 const bandDraft = ref([])
 
+/** 当前考核类型整页数据（启用状态 + 扣分上限）的指纹，用于识别未保存改动 */
+const savedKey = ref('')
+function stateKey() {
+  return groups.value
+    .flatMap((group) => group.indicators)
+    .map((item) => `${item.id}:${item.enabled ? 1 : 0}:${Number(item.cap) || 0}`)
+    .join('|')
+}
+const dirty = computed(() => stateKey() !== savedKey.value)
+
 function load() {
-  groups.value = listTypeIndicators(typeId.value)
+  groups.value = listTypeIndicators(activeTypeId.value)
     .map((group) => ({
       ...group,
       indicators: group.indicators.map((item) => ({ ...item, bands: (item.bands || []).map((band) => ({ ...band })) })),
     }))
     .filter((group) => group.indicators.length)
+  savedKey.value = stateKey()
 }
 
-watch(typeId, load, { immediate: true })
+watch(activeTypeId, load, { immediate: true })
 
 const displayGroups = computed(() => groups.value.map((group) => ({
   ...group,
   indicators: group.indicators.filter((item) => isHazardSamplingIndicatorVisible(item.id)),
 })).filter((group) => group.indicators.length))
 const allRows = computed(() => groups.value.flatMap((group) => group.indicators))
-const capTotal = computed(() => Math.round(allRows.value.reduce((sum, item) => sum + Number(item.cap || 0), 0) * 10) / 10)
+const capTotal = computed(() =>
+  Math.round(allRows.value.filter(isRowEnabled).reduce((sum, item) => sum + Number(item.cap || 0), 0) * 10) / 10,
+)
 /** 本类型合计是否满足「扣分上限合计 = 100 分」 */
 const totalOk = computed(() => capTotal.value === 100)
 
@@ -76,19 +100,56 @@ const visibleRows = computed(() => displayGroups.value.flatMap((group) => group.
 const enabledCount = computed(() => visibleRows.value.filter(isRowEnabled).length)
 
 function isRowEnabled(row) {
-  return Number(row.cap) > 0
+  return Boolean(row.enabled)
 }
 
 /** 单个指标启用/关闭：关闭时记住其分值，重新启用时回填（避免用户重填） */
-function toggleRowEnabled(row, enabled) {
-  if (enabled) {
-    const restore = Number(row.last_cap || 0)
-    row.cap = restore > 0 ? restore : 5
-    row.last_cap = 0
+/** 切换考核类型：有未保存改动时先确认，避免静默丢弃整页未保存数据 */
+function onTypeChange(next) {
+  if (!next || next === typeId.value) return
+  if (!dirty.value) {
+    typeId.value = next
     return
   }
-  row.last_cap = Number(row.cap) || Number(row.last_cap) || 0
-  row.cap = 0
+  ElMessageBox.confirm('当前考核指标有未保存的修改，切换后将丢弃，是否继续？', '未保存修改', {
+    type: 'warning',
+    confirmButtonText: '放弃修改并切换',
+    cancelButtonText: '取消',
+  })
+    .then(() => {
+      typeId.value = next
+    })
+    .catch(() => {})
+}
+
+/** 离开页面（切换菜单 / 路由）时：当前类型有未保存改动先确认，避免静默丢弃 */
+onBeforeRouteLeave(async () => {
+  if (!dirty.value) return true
+  try {
+    await ElMessageBox.confirm('当前考核指标有未保存的修改，离开后将丢弃，是否继续？', '未保存修改', {
+      type: 'warning',
+      confirmButtonText: '放弃修改并离开',
+      cancelButtonText: '取消',
+    })
+    return true
+  } catch {
+    return false
+  }
+})
+
+/** 刷新 / 关闭浏览器时提示（提示文案由浏览器控制） */
+function handleBeforeUnload(event) {
+  if (!dirty.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+onMounted(() => window.addEventListener('beforeunload', handleBeforeUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnload))
+
+/** 单个指标启用/停用：停用不置 0，扣分上限保留原值；首次启用（无上限）默认 5 分 */
+function toggleRowEnabled(row, enabled) {
+  row.enabled = enabled
+  if (enabled && Number(row.cap) <= 0) row.cap = 5
 }
 
 function groupEnabledCount(group) {
@@ -117,7 +178,7 @@ function rowClassName({ row }) {
 
 /** 单个指标分类的扣分累计（随输入实时联动，不用 mock 返回的静态 capTotal） */
 function groupCapTotal(group) {
-  return Math.round((group.indicators || []).reduce((sum, item) => sum + Number(item.cap || 0), 0) * 10) / 10
+  return Math.round((group.indicators || []).filter(isRowEnabled).reduce((sum, item) => sum + Number(item.cap || 0), 0) * 10) / 10
 }
 
 function save() {
@@ -128,21 +189,16 @@ function save() {
   const entries = allRows.value.map((item) => ({
     id: item.id,
     name: item.name,
-    involved: Number(item.cap) > 0,
-    cap: item.cap,
+    involved: Boolean(item.enabled),
+    cap: item.enabled ? Number(item.cap) || 0 : 0,
   }))
-  const result = saveTypeIndicatorConfig(typeId.value, entries)
+  const result = saveTypeIndicatorConfig(activeTypeId.value, entries)
   if (!result.ok) {
     ElMessage.error(result.msg)
     return
   }
   ElMessage.success(`「${typeMeta.value.name}」类型指标已保存；已结束月份结果不变，次月统计起生效`)
   load()
-}
-
-function resetAll() {
-  load()
-  ElMessage.info('已还原为上次保存的配置')
 }
 
 function openBands(row) {
@@ -160,21 +216,26 @@ function removeBand(index) {
 }
 
 function saveBands() {
-  const result = saveTypeIndicatorBands(typeId.value, bandRow.value.id, bandDraft.value)
+  const result = saveTypeIndicatorBands(activeTypeId.value, bandRow.value.id, bandDraft.value)
   if (!result.ok) {
     ElMessage.error(result.msg)
     return
   }
   bandVisible.value = false
+  syncRowBands(bandRow.value.id)
   ElMessage.success(`「${bandRow.value.name}」分档已保存；已结束月份结果不变，次月统计起生效`)
-  load()
 }
 
-function resetBands() {
-  resetTypeIndicatorBands(typeId.value, bandRow.value.id)
-  bandVisible.value = false
-  ElMessage.success('已恢复为通用分档')
-  load()
+/** 仅刷新指定行的分档（来自 mock 最新值），不重载整页，避免丢失尚未保存的启用/上限改动 */
+function syncRowBands(indicatorId) {
+  const fresh = listTypeIndicators(activeTypeId.value)
+    .flatMap((group) => group.indicators)
+    .find((item) => item.id === indicatorId)
+  const target = allRows.value.find((item) => item.id === indicatorId)
+  if (fresh && target) {
+    target.bands = (fresh.bands || []).map((band) => ({ ...band }))
+    target.band_custom = fresh.band_custom
+  }
 }
 </script>
 
@@ -185,22 +246,24 @@ function resetBands() {
       <h1 class="page-title">指标配置</h1>
     </div>
 
+    <el-empty v-if="projectExcluded" :image-size="150" description="该项目不参与信息化考核评分" />
+
+    <template v-else>
     <div class="type-tab-bar">
-      <el-radio-group v-model="typeId" size="large" class="type-tab-group">
+      <el-radio-group v-if="editable" :model-value="typeId" size="large" class="type-tab-group" @change="onTypeChange">
         <el-radio-button v-for="type in assessmentTypes" :key="type.id" :value="type.id">
           {{ type.name }}
         </el-radio-button>
       </el-radio-group>
       <div class="type-tab-actions">
         <template v-if="editable">
-          <el-button :icon="RefreshLeft" @click="resetAll">还原</el-button>
           <el-button type="primary" @click="save">保存</el-button>
         </template>
         <span v-else class="readonly-tip">项目级仅可查看，配置由指挥部维护</span>
       </div>
     </div>
 
-    <p class="type-desc">{{ typeMeta.desc }}。三类共用同一套指标池：下方列出全部指标，用「启用」开关决定该指标在本类是否参与考核；已启用指标的扣分上限合计须为 100 分。</p>
+    <p class="type-desc">{{ typeMeta.desc }}。各考核类型共用同一套指标池：下方列出全部指标，用「启用」开关决定该指标在本类是否参与考核；已启用指标的扣分上限合计须为 100 分。</p>
 
     <div class="cap-summary" :class="{ 'is-warn': !totalOk }">
       <span class="cap-summary-label">已启用指标合计</span>
@@ -262,7 +325,7 @@ function resetBands() {
               controls-position="right"
               style="width: 130px"
             />
-            <span v-else>{{ isRowEnabled(row) ? `${row.cap} 分` : '已关闭' }}</span>
+            <span v-else>{{ Number(row.cap) > 0 ? `${row.cap} 分` : '已关闭' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="扣分分档" width="150" align="center">
@@ -281,6 +344,7 @@ function resetBands() {
         </el-table-column>
       </el-table>
     </div>
+    </template>
 
     <el-dialog
       v-model="bandVisible"
@@ -289,7 +353,7 @@ function resetBands() {
       destroy-on-close
     >
       <p class="band-tip">
-        分档用于展示扣分梯度，按指标统计值{{ bandUnit ? `（单位：${bandUnit}）` : '' }}落入的区间取扣分；可调整区间与扣分值，或恢复通用分档。
+        分档用于展示扣分梯度，按指标统计值{{ bandUnit ? `（单位：${bandUnit}）` : '' }}落入的区间取扣分；可调整区间与扣分值。
       </p>
       <el-table :data="bandDraft" size="small" border>
         <el-table-column label="序号" type="index" width="60" align="center" />
@@ -318,7 +382,6 @@ function resetBands() {
         <el-button :icon="Plus" @click="addBand">新增分档</el-button>
       </div>
       <template #footer>
-        <el-button @click="resetBands">恢复通用分档</el-button>
         <el-button @click="bandVisible = false">取消</el-button>
         <el-button type="primary" @click="saveBands">保存分档</el-button>
       </template>

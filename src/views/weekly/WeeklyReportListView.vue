@@ -173,8 +173,8 @@ function saveTargets() {
 
 onMounted(() => {
   openingId.value = ''
-  // 预加载详情页模块：进入列表即加载，避免首次点击详情时才懒加载（失败时表现为“点了没反应”）
-  import('./WeeklyReportDetailView.vue').catch(() => {})
+  // 预加载切页模块：进入列表即加载，避免首次点击详情时才懒加载（失败时表现为“点了没反应”）
+  import('./WeeklyReportScreenView.vue').catch(() => {})
   const auto = ensureLatestWeekGenerated()
   refresh()
   if (auto?.auto && auto.msg) {

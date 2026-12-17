@@ -187,10 +187,10 @@ export function validateIndicatorRule(text) {
 export const ASSESSMENT_INDICATORS = [
   {
     id: 'inspect',
-    name: '巡检任务完成率',
+    name: '安全巡检任务完成率',
     cap: 10,
     value_unit: '百分比',
-    calc_rule: '每月 1 日统计上月。只计入上月生成的巡检任务。完成率 = 已完成数 / 上月生成任务数',
+    calc_rule: '每月 1 日统计上月。只计入上月生成的安全巡检任务。完成率 = 已完成安全巡检任务数 / 上月生成安全巡检任务数',
     not_involved: '应完成任务数为 0',
     bands: [
       { min: 80, max: 100, min_inclusive: false, max_inclusive: true, deduct: 0 },
@@ -345,80 +345,79 @@ export const ASSESSMENT_INDICATORS = [
 ]
 
 /* ------------------------------------------------------------------ *
- * 考核类型与指标分类（2026-11-05 新增）
- *  - 每个项目固定一种考核类型（前期/在建/收尾），可单独调整；
+ * 考核类型与指标分类（2026-11-05 新增；2026-12-08 起取消「前期」类型）
+ *  - 每个项目固定一种考核类型（在建/收尾），可单独调整；
  *  - 不同类型启用不同指标、不同扣分上限（每类合计 100 分）；
  *  - 排名按综合得分混排，表格标注项目类型。
  * ------------------------------------------------------------------ */
 
 export const INDICATOR_CATEGORIES = [
-  { id: 'progress', name: '施工进度', desc: '进度计划、作业申报、里程碑' },
   { id: 'coc', name: 'COC 调度', desc: '调度会、值班、例会、任务单' },
-  { id: 'inspection', name: '巡检管理', desc: '巡检任务、安全隐患与质量隐患' },
-  { id: 'safety', name: '安全管理', desc: '人员出勤、设备与 AI 预警' },
-  { id: 'quality', name: '质量管控', desc: '验评、报审、材料与样板' },
-  { id: 'pre', name: '前期专项', desc: '报审报批、定样、开工条件（前期类型）' },
-  { id: 'close', name: '收尾专项', desc: '验收、资料、缺陷整改（收尾类型）' },
+  { id: 'safety', name: '安全管理', desc: '安全巡检、隐患、人员出勤、设备预警与项目活跃度' },
+  { id: 'quality', name: '质量管控', desc: '质量巡检、验评、报审、材料与质量隐患' },
 ]
 
 export const ASSESSMENT_TYPES = [
-  { id: 'pre', name: '前期', desc: '项目前期筹备：报审报批、定样、开工条件' },
-  { id: 'build', name: '在建', desc: '在建实施阶段：进度、安全、质量、调度' },
+  { id: 'build', name: '在建', desc: '在建实施阶段：安全、质量、调度' },
   { id: 'close', name: '收尾', desc: '收尾阶段：验收、资料、缺陷整改' },
 ]
 
 /**
  * 各考核类型下指标的扣分上限（每类合计 100 分）
  * 未列出的指标在該类型下不参与考核。
+ * 2026-12-07：去掉施工进度 / 前期专项 / 收尾专项三类指标后，按剩余指标原分值等比摊回并取整；
+ * 巡检任务完成率按安全 / 质量拆为两项（在建 4+4、收尾 6+5）。
+ * 2026-12-08（用户指令，仅针对在建）：在建启用全部可见指标、关闭「质量验评任务完成率」，
+ * 并按差异化权重重排 —— 安全隐患类（隐患整改率、安全巡检完成率）8 分最高，
+ * 质量验评一次通过率 / 品牌报审一次通过率 / 材料设备进场资料齐全率三项降到 2 分。
+ * 2026-12-08（用户指令，仅针对收尾）：去掉「质量验评任务完成率」（指标池同步删除，各类型均不再考核）；
+ * 收尾只启用 8 项 —— 安全巡检 / 质量巡检共 4 项、质量验评一次通过率、监理例会上报完成率、
+ * 调度隐患闭环率、调度任务单按期办结率，其余全部关闭，按验收阶段重心重排比例（质量验评一次通过率 25 分最高）。
+ * 2026-12-08（用户指令）：取消「前期」考核类型，只保留在建 / 收尾，前期扣分上限表随之删除。
  */
 export const ASSESSMENT_TYPE_CAPS = {
-  pre: {
-    daily_work: 7,
-    duty_report: 7,
-    meeting_report: 7,
-    manage_att: 10,
-    inspect: 10,
-    hazard: 11,
-    brand_apply: 15,
-    mat_doc: 10,
-    plan_approve: 13,
-    scheme_approve: 10,
-  },
   build: {
-    progress_plan: 13,
-    milestone: 5,
-    daily_work: 5,
-    duty_report: 5,
-    meeting_report: 5,
-    inspect: 8,
-    hazard: 10,
-    hazard_overdue: 4,
-    manage_att: 6,
+    daily_work: 6,
+    duty_report: 3,
+    meeting_report: 3,
+    dispatch_hazard: 4,
+    task_order: 4,
+    inspect: 7,
+    inspect_overdue: 4,
+    hazard: 7,
+    hazard_overdue: 5,
+    manage_att: 5,
     crane: 4,
     camera: 2,
-    ai: 2,
-    labor_warn: 2,
-    qm_inspect: 11,
-    qm_hazard: 11,
-    brand_apply: 7,
+    ai: 4,
+    labor_warn: 3,
+    camera_offline_days: 4,
+    labor_att_days: 4,
+    inspect_record_rate: 4,
+    qm_inspect_task: 5,
+    qm_inspect_task_overdue: 3,
+    qm_hazard: 5,
+    qm_hazard_overdue: 3,
+    qm_pass: 2,
   },
   close: {
-    task_order: 17,
-    hazard: 17,
-    hazard_overdue: 13,
-    inspect: 11,
-    qm_inspect: 17,
-    qm_pass: 17,
-    qm_hazard: 8,
+    task_order: 12,
+    dispatch_hazard: 8,
+    meeting_report: 5,
+    inspect: 13,
+    inspect_overdue: 8,
+    qm_inspect_task: 13,
+    qm_inspect_task_overdue: 8,
+    qm_pass: 33,
   },
 }
 
 const typeCapState = JSON.parse(JSON.stringify(ASSESSMENT_TYPE_CAPS))
 
-/** 现有 10 个指标的分类归属（巡检任务与隐患类归入「巡检管理」） */
+/** 现有 10 个指标的分类归属（巡检任务与隐患类归入「安全管理」；质量类归「质量管控」） */
 const BASE_INDICATOR_CATEGORY = {
-  inspect: 'inspection',
-  hazard: 'inspection',
+  inspect: 'safety',
+  hazard: 'safety',
   manage_att: 'safety',
   crane: 'safety',
   camera: 'safety',
@@ -448,34 +447,99 @@ function makeIndicator(id, name, category, value_unit, calc_rule, not_involved) 
   return { id, name, category, cap: 0, value_unit, calc_rule, not_involved, bands: genericBands() }
 }
 
+/** 带自定义分档的指标工厂（长时间未类的时长/比例指标用） */
+function makeBandedIndicator(id, name, category, value_unit, calc_rule, not_involved, bands) {
+  return { id, name, category, cap: 0, value_unit, calc_rule, not_involved, bands }
+}
+
 /** 新增指标（先全部列出，cap 由类型配置决定；未分配 cap 表示暂不参与计分） */
 const EXTRA_INDICATORS = [
-  // 施工进度
-  makeIndicator('progress_plan', '月度进度计划完成率', 'progress', '百分比', '每月 1 日统计上月。完成率 = 实际完成工程量 / 计划工程量', '无计划工程量'),
-  makeIndicator('milestone', '关键节点按期达成率', 'progress', '百分比', '按里程碑计划统计。达成率 = 按期达成节点数 / 应达成节点数', '本期无应达成节点'),
   // COC 调度
   makeIndicator('dispatch_hazard', '调度隐患闭环率', 'coc', '百分比', '闭环率 = 调度来源已闭环数 / 调度来源新增数', '本期无调度隐患'),
   makeIndicator('task_order', '调度任务单按期办结率', 'coc', '百分比', '办结率 = 按期办结单数 / 应办结单数', '本期无任务单'),
-  // 安全管理及隐患管控
-  makeIndicator('inspect_overdue', '巡检任务逾期率', 'inspection', '百分比', '逾期率 = 逾期未完成任务数 / 应完成任务数', '本期无巡检任务'),
-  makeIndicator('hazard_overdue', '隐患逾期未闭环数', 'inspection', '条', '按条数扣分。统计期末逾期未闭环隐患条数', '本期无逾期隐患'),
-  makeIndicator('major_hazard', '重大隐患处置及时率', 'inspection', '百分比', '及时率 = 按期处置重大隐患数 / 重大隐患总数', '本期无重大隐患'),
-  makeIndicator('sampling_coop_supervisor', '监理单位隐患抽检完成率', 'inspection', '百分比', '完成率 = 监理单位已完成抽检隐患数 / 已下发监理单位抽检隐患数', '本期无监理单位抽检任务'),
-  makeIndicator('sampling_coop_construction', '施工单位隐患抽检完成率', 'inspection', '百分比', '完成率 = 施工单位已完成抽检隐患数 / 已下发施工单位抽检隐患数', '本期无施工单位抽检任务'),
-  // 质量管控
-  makeIndicator('qm_inspect', '质量验评任务完成率', 'quality', '百分比', '完成率 = 已完成验收任务数 / 应验收任务数', '本期无验收任务'),
+  // 安全管理（原「巡检管理」中的安全类指标归口于此）
+  makeIndicator('inspect_overdue', '安全巡检任务逾期率', 'safety', '百分比', '逾期率 = 逾期未完成安全巡检任务数 / 应完成安全巡检任务数', '本期无安全巡检任务'),
+  makeIndicator('hazard_overdue', '隐患逾期未闭环数', 'safety', '条', '按条数扣分。统计期末逾期未闭环隐患条数', '本期无逾期隐患'),
+  // 质量管控（原「巡检管理」中的质量类指标归口于此）
+  makeIndicator('qm_inspect_task', '质量巡检任务完成率', 'quality', '百分比', '每月 1 日统计上月。只计入上月生成的质量巡检任务。完成率 = 已完成质量巡检任务数 / 上月生成质量巡检任务数', '应完成质量巡检任务数为 0'),
+  makeIndicator('qm_inspect_task_overdue', '质量巡检任务逾期率', 'quality', '百分比', '逾期率 = 逾期未完成质量巡检任务数 / 应完成质量巡检任务数', '本期无质量巡检任务'),
   makeIndicator('qm_pass', '质量验评一次通过率', 'quality', '百分比', '通过率 = 一次通过任务数 / 验收任务数', '本期无验收任务'),
-  makeIndicator('qm_hazard', '质量隐患整改率', 'inspection', '百分比', '整改率 = 已闭环质量隐患数 / 新增质量隐患数', '本期无质量隐患'),
-  makeIndicator('qm_hazard_overdue', '质量隐患逾期数', 'inspection', '条', '按条数扣分。统计期末逾期未闭环质量隐患条数', '本期无逾期质量隐患'),
-  makeIndicator('brand_apply', '品牌报审一次通过率', 'quality', '百分比', '通过率 = 一次通过报审数 / 报审总数', '本期无品牌报审'),
-  makeIndicator('mat_doc', '材料设备进场资料齐全率', 'quality', '百分比', '齐全率 = 资料齐全批次 / 进场批次', '本期无材料设备进场'),
-  // 前期专项
-  makeIndicator('plan_approve', '进度计划报批及时率', 'pre', '百分比', '及时率 = 按期报批计划数 / 应报批计划数', '本期无报批要求'),
-  makeIndicator('scheme_approve', '方案报审及时率', 'pre', '百分比', '及时率 = 按期报审方案数 / 应报审方案数', '本期无方案报审'),
-  // 收尾专项
-  makeIndicator('settle_doc', '结算资料提交及时率', 'close', '百分比', '及时率 = 按期提交结算资料数 / 应提交数', '本期无结算要求'),
+  makeIndicator('qm_hazard', '质量隐患整改率', 'quality', '百分比', '整改率 = 已闭环质量隐患数 / 新增质量隐患数', '本期无质量隐患'),
+  makeIndicator('qm_hazard_overdue', '质量隐患逾期数', 'quality', '条', '按条数扣分。统计期末逾期未闭环质量隐患条数', '本期无逾期质量隐患'),
+  // 项目活跃度（长时间未发生类，2026-12-13 新增）
+  makeBandedIndicator('camera_offline_days', '视频监控长期离线', 'safety', '个', '逐日日终统计在线摄像头数，当日在线数为 0 记当天离线；统计上月内连续离线超过 7 天的摄像头数量（台数），按台数分档扣分', '项目未建摄像头', [
+    { min: null, max: 0, min_inclusive: false, max_inclusive: true, deduct: 0 },
+    { min: 0, max: 2, min_inclusive: false, max_inclusive: true, deduct: 2 },
+    { min: 2, max: 5, min_inclusive: false, max_inclusive: true, deduct: 3 },
+    { min: 5, max: null, min_inclusive: false, max_inclusive: true, deduct: 4 },
+  ]),
+  makeBandedIndicator('labor_att_days', '劳务考勤长期未报', 'safety', '天', '取上月最长连续未上报天数：逐日日终判断当天是否有实名制考勤上报记录', '项目未接入实名制', [
+    { min: null, max: 2, min_inclusive: false, max_inclusive: true, deduct: 0 },
+    { min: 2, max: 7, min_inclusive: false, max_inclusive: true, deduct: 2 },
+    { min: 7, max: 15, min_inclusive: false, max_inclusive: true, deduct: 3 },
+    { min: 15, max: null, min_inclusive: false, max_inclusive: true, deduct: 4 },
+  ]),
+  makeBandedIndicator('inspect_record_rate', '安全巡检登记', 'safety', '百分比', '每月 1 日统计上月。登记率 = 已登记巡检记录天数 / 应登记巡检天数；某日有任意一条巡检任务或检查项登记即记已登记', '当月无巡检计划', [
+    { min: 95, max: null, min_inclusive: true, max_inclusive: true, deduct: 0 },
+    { min: 85, max: 95, min_inclusive: true, max_inclusive: false, deduct: 1 },
+    { min: 70, max: 85, min_inclusive: true, max_inclusive: false, deduct: 2 },
+    { min: 50, max: 70, min_inclusive: true, max_inclusive: false, deduct: 3 },
+    { min: null, max: 50, min_inclusive: false, max_inclusive: false, deduct: 4 },
+  ]),
 ]
 ASSESSMENT_INDICATORS.push(...EXTRA_INDICATORS)
+
+/** 质量巡检任务完成率与安全巡检任务完成率同规则、同默认分档（PRD V1.32） */
+const inspectBase = ASSESSMENT_INDICATORS.find((item) => item.id === 'inspect')
+const qmInspectTaskBase = ASSESSMENT_INDICATORS.find((item) => item.id === 'qm_inspect_task')
+if (inspectBase && qmInspectTaskBase) {
+  qmInspectTaskBase.bands = inspectBase.bands.map((band) => ({ ...band }))
+}
+
+/**
+ * 指标展示顺序（用户 2026-12-07：巡检类与隐患类指标前后挨着，安全管理、质量管控两块都按此排）。
+ * 指标池数组顺序不随展示顺序变化（内置指标的演示扣分按下标取数）；未列出的指标排在分类末尾。
+ */
+const CATEGORY_INDICATOR_ORDER = {
+  coc: ['daily_work', 'duty_report', 'meeting_report', 'dispatch_hazard', 'task_order'],
+  safety: [
+    'inspect_record_rate', 'inspect', 'inspect_overdue',
+    'hazard', 'hazard_overdue',
+    'manage_att', 'crane', 'camera', 'camera_offline_days',
+    'ai', 'labor_warn', 'labor_att_days',
+  ],
+  quality: [
+    'qm_inspect_task', 'qm_inspect_task_overdue',
+    'qm_hazard', 'qm_hazard_overdue',
+    'qm_pass',
+  ],
+}
+
+/** 指标 / 扣分明细行的展示排序键：分类顺序 + 分类内顺序 */
+function indicatorSortKey(categoryId, indicatorId) {
+  const categoryIndex = INDICATOR_CATEGORIES.findIndex((item) => item.id === categoryId)
+  const order = CATEGORY_INDICATOR_ORDER[categoryId] || []
+  const orderIndex = order.indexOf(indicatorId)
+  return [(categoryIndex < 0 ? INDICATOR_CATEGORIES.length : categoryIndex), orderIndex < 0 ? 999 : orderIndex]
+}
+
+/** 按展示顺序排序指标列表（不改变入参数组） */
+function sortByDisplayOrder(list) {
+  return [...list].sort((left, right) => {
+    const [lc, li] = indicatorSortKey(left.category, left.id)
+    const [rc, ri] = indicatorSortKey(right.category, right.id)
+    return lc - rc || li - ri
+  })
+}
+
+/** 按展示顺序排序扣分明细行（行字段为 category / indicator_id） */
+function sortLinesByDisplayOrder(lines) {
+  return [...lines].sort((left, right) => {
+    const [lc, li] = indicatorSortKey(left.category, left.indicator_id)
+    const [rc, ri] = indicatorSortKey(right.category, right.indicator_id)
+    return lc - rc || li - ri
+  })
+}
 
 /** 指标 id → 分类名 */
 function categoryNameOf(categoryId) {
@@ -487,8 +551,12 @@ function typeNameOf(typeId) {
   return ASSESSMENT_TYPES.find((item) => item.id === typeId)?.name || typeId
 }
 
-/** 指标在指定类型下的扣分上限（0 表示该类型不参与） */
+/** 每类型下「被停用指标」集合：typeId -> indicatorId -> true；在建默认关闭 AI 预警处置率、实名制预警处置率 */
+const typeDisabledState = { build: { ai: true, labor_warn: true } }
+
+/** 指标在指定类型下的有效扣分上限（停用返回 0，即该类型不参与） */
 function typeCapOf(typeId, indicatorId) {
+  if (typeDisabledState[typeId]?.[indicatorId]) return 0
   return Number(typeCapState[typeId]?.[indicatorId] || 0)
 }
 
@@ -503,17 +571,6 @@ export function getIndicatorTypeCaps(indicatorId) {
 /** 每类型独立的指标分档：typeId -> indicatorId -> bands（未配置时继承该指标的通用分档） */
 const typeBandState = {}
 
-/**
- * 每类型下「被关闭指标」的扣分上限记忆：typeId -> indicatorId -> 关闭前的上限。
- * 关闭指标＝该类型下上限置 0（排名/台账按上限>0 过滤，自动不参与）；
- * 重新启用时用这里的记忆回填，避免用户重填分值。
- */
-const typeDisabledCapState = {}
-
-function disabledCapOf(typeId, indicatorId) {
-  return Number(typeDisabledCapState[typeId]?.[indicatorId] || 0)
-}
-
 function bandsOf(typeId, indicatorId) {
   const custom = typeBandState[typeId]?.[indicatorId]
   if (custom && custom.length) return custom.map((band) => ({ ...band }))
@@ -522,26 +579,26 @@ function bandsOf(typeId, indicatorId) {
 }
 
 /** 某考核类型下的全部指标配置（含未参与项，供类型指标页使用） */
+/** 某考核类型下的全部指标配置（含未参与项，供类型指标页使用） */
 export function listTypeIndicators(typeId) {
   return INDICATOR_CATEGORIES.map((category) => {
-    const indicators = ASSESSMENT_INDICATORS.filter((item) => item.category === category.id).map((item) => {
+    const indicators = sortByDisplayOrder(ASSESSMENT_INDICATORS.filter((item) => item.category === category.id)).map((item) => {
       const cap = typeCapOf(typeId, item.id)
+      const storedCap = Number(typeCapState[typeId]?.[item.id] || 0)
       const state = indicatorState.find((row) => row.id === item.id)
       return {
         id: item.id,
         name: item.name,
         value_unit: item.value_unit,
-        calc_rule: item.calc_rule,
-        not_involved: item.not_involved,
-        indicator_enabled: !!state?.enabled,
-        /** 该类型下是否启用（上限 > 0 即启用） */
         enabled: cap > 0,
-        /** 关闭前记住的扣分上限，重新启用时回填 */
-        last_cap: disabledCapOf(typeId, item.id),
         involved: cap > 0,
-        cap,
+        /** 停用后保留原上限（显示但不可编辑），仅启用项计入合计 */
+        cap: storedCap,
         bands: bandsOf(typeId, item.id),
         band_custom: !!typeBandState[typeId]?.[item.id],
+        calc_rule: state?.calc_rule || '',
+        rule_desc: state?.rule_desc || '',
+        builtin: !!state?.builtin,
       }
     })
     const enabledRows = indicators.filter((item) => item.enabled)
@@ -550,22 +607,21 @@ export function listTypeIndicators(typeId) {
       indicators,
       involvedCount: enabledRows.length,
       enabledCount: enabledRows.length,
-      capTotal: Math.round(enabledRows.reduce((sum, item) => sum + item.cap, 0) * 10) / 10,
+      capTotal: Math.round(enabledRows.reduce((sum, item) => sum + Number(item.cap || 0), 0) * 10) / 10,
     }
-  })
+  }).filter((category) => category.indicators.length)
 }
 
 /** 保存某类型的指标启用状态与扣分上限（已启用指标的上限合计须为 100 分） */
 export function saveTypeIndicatorConfig(typeId, entries) {
   if (!ASSESSMENT_TYPES.some((type) => type.id === typeId)) return { ok: false, msg: '未知的考核类型' }
   const caps = {}
-  const disabled = { ...(typeDisabledCapState[typeId] || {}) }
+  const disabled = { ...(typeDisabledState[typeId] || {}) }
   let enabledCount = 0
   for (const item of entries || []) {
-    const previous = typeCapOf(typeId, item.id)
     if (!item.involved) {
-      // 关闭：记住关闭前的上限，供重新启用时回填
-      if (previous > 0) disabled[item.id] = previous
+      // 停用：仅退出参与，扣分上限保留原值
+      disabled[item.id] = true
       continue
     }
     const cap = Number(item.cap)
@@ -574,7 +630,7 @@ export function saveTypeIndicatorConfig(typeId, entries) {
     caps[item.id] = Math.round(cap * 10) / 10
     enabledCount += 1
   }
-  typeDisabledCapState[typeId] = disabled
+  typeDisabledState[typeId] = disabled
   if (!enabledCount) return { ok: false, msg: '该类型至少启用一项考核指标' }
   return saveTypeCaps(typeId, caps)
 }
@@ -591,179 +647,11 @@ export function saveTypeIndicatorBands(typeId, indicatorId, bands) {
   if (bad) return { ok: false, msg: '分档的最大值与扣分须为不小于 0 的数字' }
   const badRange = list.find((band) => band.min !== null && !Number.isNaN(band.min) && band.min >= band.max)
   if (badRange) return { ok: false, msg: '分档的最小值须小于最大值' }
+  const capLimit = typeCapOf(typeId, indicatorId)
+  const overCap = list.find((band) => Number(band.deduct) > Number(capLimit || 0))
+  if (overCap) return { ok: false, msg: `本档扣分不得大于该指标扣分上限（${capLimit} 分）` }
   typeBandState[typeId] = { ...(typeBandState[typeId] || {}), [indicatorId]: list }
   return { ok: true }
-}
-
-/** 恢复某类型下指定指标的分档为通用分档 */
-export function resetTypeIndicatorBands(typeId, indicatorId) {
-  if (typeBandState[typeId]?.[indicatorId]) {
-    delete typeBandState[typeId][indicatorId]
-  }
-  return { ok: true }
-}
-
-const DEFAULT_FORMULAS = {
-  inspect: [
-    { kind: 'field', field: 'inspect_done' },
-    { kind: 'op', op: 'div' },
-    { kind: 'field', field: 'inspect_created' },
-  ],
-  hazard: [
-    { kind: 'field', field: 'hazard_closed' },
-    { kind: 'op', op: 'div' },
-    { kind: 'field', field: 'hazard_due' },
-  ],
-  manage_att: [
-    { kind: 'field', field: 'manage_rate_month' },
-  ],
-  crane: [
-    { kind: 'field', field: 'crane_alarm_month' },
-    { kind: 'op', op: 'div' },
-    { kind: 'field', field: 'crane_machine_days' },
-  ],
-  camera: [
-    { kind: 'field', field: 'camera_rate_month' },
-  ],
-  ai: [
-    { kind: 'field', field: 'ai_done' },
-    { kind: 'op', op: 'div' },
-    { kind: 'field', field: 'ai_total' },
-  ],
-  daily_work: [
-    { kind: 'field', field: 'report_days' },
-    { kind: 'op', op: 'div' },
-    { kind: 'field', field: 'ended_days' },
-  ],
-  duty_report: [
-    { kind: 'field', field: 'duty_done' },
-    { kind: 'op', op: 'div' },
-    { kind: 'field', field: 'duty_due' },
-  ],
-  meeting_report: [
-    { kind: 'field', field: 'meeting_done' },
-    { kind: 'op', op: 'div' },
-    { kind: 'field', field: 'meeting_due' },
-  ],
-  labor_warn: [
-    { kind: 'field', field: 'labor_closed' },
-    { kind: 'op', op: 'div' },
-    { kind: 'field', field: 'labor_total' },
-  ],
-}
-
-/**
- * 月度排名只发布已结束月份：当月考核在次月 1 日一次性统计后才出最终名次，
- * 因此选项最新为「上月」，不展示当月数据（上月即最新，前两月用于环比对比）。
- */
-function buildMonthPeriodOptions() {
-  const now = new Date()
-  return [1, 2].map((offset) => {
-    const month = new Date(now.getFullYear(), now.getMonth() - offset, 1)
-    return {
-      id: offset === 1 ? 'month-prev' : 'month-prev2',
-      label: `${month.getFullYear()}年${month.getMonth() + 1}月`,
-      ongoing: false,
-    }
-  })
-}
-
-export const PERIOD_GROUPS = [
-  {
-    id: 'week',
-    label: '周排名',
-    options: [
-      { id: 'week-prev', label: '2026第37周（09-07~09-13）', ongoing: false },
-      { id: 'week-current', label: '2026第38周（09-14~09-20）', ongoing: true },
-    ],
-  },
-  {
-    id: 'month',
-    label: '月度排名',
-    options: buildMonthPeriodOptions(),
-  },
-  {
-    id: 'quarter',
-    label: '季度排名',
-    options: [
-      { id: 'quarter-prev', label: '2026年第二季度（4–6月）', ongoing: false },
-      { id: 'quarter-current', label: '2026年第三季度（统计至 2026-09-18）', ongoing: true },
-    ],
-  },
-]
-
-const DEFAULT_GRADES = [
-  { id: 'g1', name: '优', min: 80, max: 100, min_inclusive: false, color: '#67c23a' },
-  { id: 'g2', name: '良', min: 60, max: 80, min_inclusive: false, color: '#409eff' },
-  { id: 'g3', name: '中', min: 40, max: 60, min_inclusive: false, color: '#e6a23c' },
-  { id: 'g4', name: '差', min: 0, max: 40, min_inclusive: true, color: '#f56c6c' },
-]
-
-/** 扣分为 null 表示不涉及。顺序与 ASSESSMENT_INDICATORS 一致。 */
-const WEEK_DEDUCT = {
-  0: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  1: [0, 2, 0, null, 1, 0, 2, 0, 2, 0],
-  2: [7, 7, 4, 3.2, 3, 2, 7, 8, 4, 2],
-  3: [7, 7, 7, 5.6, 7, 7, 7, 10, 10, 7],
-  4: [2, 2, 1, 0.8, 7, 2, 2, 2, 0, 2],
-  5: [2, 7, 2, 1.6, 2, 3, 5, 5, 3, 5],
-  6: [0, 1, 3, 0, 1, 1, 0, 0, 1, 2],
-  7: [2, 1, 2, 0, 2, 1, 0, 2, 2, 0],
-}
-
-const NOT_INVOLVED_NOTE = {
-  crane: '本周期无在场塔吊',
-  duty_report: '本周期无应报值班表',
-  meeting_report: '本周期无应召开监理例会',
-  daily_work: '本周期无可填报日期',
-  labor_warn: '本周期无实名制预警',
-}
-
-const catalog = buildCocProjectOptions().slice(0, 9)
-
-const projectMatrix = {}
-catalog.forEach((item) => {
-  const participate = item.status !== '历史'
-  projectMatrix[item.id] = {}
-  ASSESSMENT_INDICATORS.forEach((indicator) => {
-    projectMatrix[item.id][indicator.id] = participate
-  })
-})
-
-/** 项目考核类型（每个项目固定一种，可单独调整；演示按项目序位分配，保证三类均有代表） */
-const TYPE_BY_INDEX = ['pre', 'pre', 'build', 'build', 'build', 'close', 'close']
-const projectTypeState = {}
-catalog.forEach((item, index) => {
-  projectTypeState[item.id] = TYPE_BY_INDEX[index] || 'build'
-})
-
-/**
- * 期次序号：数值越大越新，切换类型只影响当期（进行中月份，不在排名页展示）及以后；
- * 已结束月份（上月/前两月）序号均小于当期，改类型不重算其名次。
- */
-const PERIOD_ORDER = {
-  'week-prev': 0,
-  'week-current': 1,
-  'month-prev2': -1,
-  'month-prev': 0,
-  'month-prev3': -2,
-  'quarter-prev': 0,
-  'quarter-current': 1,
-}
-const CURRENT_PERIOD_ORDER = 1
-/** 项目考核类型变更记录：{ previousType, changedOrder }，用于历史期按原类型计分 */
-const typeHistoryState = {}
-
-/** 指定项目在指定期次生效的考核类型（历史期不因后续调整重算） */
-function typeOfPeriod(projectId, periodId) {
-  const order = PERIOD_ORDER[periodId] ?? CURRENT_PERIOD_ORDER
-  const history = typeHistoryState[projectId] || []
-  let type = projectTypeState[projectId] || 'build'
-  for (let i = history.length - 1; i >= 0; i -= 1) {
-    if (history[i].changedOrder > order) type = history[i].previousType
-    else break
-  }
-  return type
 }
 
 export function getProjectAssessmentType(projectId) {
@@ -816,17 +704,25 @@ export function saveTypeCaps(typeId, caps) {
   typeCapState[typeId] = Object.entries(caps)
     .map(([id, cap]) => [id, Number(cap)])
     .filter(([, cap]) => cap > 0)
-    .reduce((acc, [id, cap]) => ({ ...acc, [id]: Math.round(cap * 10) / 10 }), {})
+    .reduce(
+      (acc, [id, cap]) => ({ ...acc, [id]: Math.round(cap * 10) / 10 }),
+      { ...(typeCapState[typeId] || {}) },
+    )
   return { ok: true }
 }
 
 /** 各类型扣分上限合计（用于页面展示校验状态） */
 export function listTypeTotals() {
-  return ASSESSMENT_TYPES.map((type) => ({
-    ...type,
-    total: Math.round(Object.values(typeCapState[type.id] || {}).reduce((sum, cap) => sum + Number(cap), 0) * 10) / 10,
-    indicatorCount: Object.keys(typeCapState[type.id] || {}).length,
-  }))
+  return ASSESSMENT_TYPES.map((type) => {
+    const entries = Object.entries(typeCapState[type.id] || {}).filter(
+      ([id]) => !typeDisabledState[type.id]?.[id],
+    )
+    return {
+      ...type,
+      total: Math.round(entries.reduce((sum, [, cap]) => sum + Number(cap), 0) * 10) / 10,
+      indicatorCount: entries.length,
+    }
+  })
 }
 
 let excludeHistorical = true
@@ -841,8 +737,14 @@ function projectUsesIndicator(projectId, indicatorId) {
   return !!projectMatrix[projectId]?.[indicatorId]
 }
 
-export function isProjectIncluded(projectId) {
-  return indicatorState.some((indicator) => indicator.enabled && projectUsesIndicator(projectId, indicator.id))
+export function isProjectIncluded(projectId, options = {}) {
+  const includeHidden = options.includeHidden !== false
+  return indicatorState.some(
+    (indicator) =>
+      indicator.enabled &&
+      (includeHidden || isHazardSamplingIndicatorVisible(indicator.id)) &&
+      projectUsesIndicator(projectId, indicator.id),
+  )
 }
 function cloneIndicator(item, enabled = item.enabled) {
   return {
@@ -856,12 +758,123 @@ function cloneIndicator(item, enabled = item.enabled) {
   }
 }
 
+const DEFAULT_FORMULAS = {
+  inspect: [
+    { kind: 'field', field: 'inspect_done' },
+    { kind: 'op', op: 'div' },
+    { kind: 'field', field: 'inspect_created' },
+  ],
+  hazard: [
+    { kind: 'field', field: 'hazard_closed' },
+    { kind: 'op', op: 'div' },
+    { kind: 'field', field: 'hazard_due' },
+  ],
+  manage_att: [
+    { kind: 'field', field: 'manage_rate_month' },
+  ],
+  crane: [
+    { kind: 'field', field: 'crane_alarm_month' },
+    { kind: 'op', op: 'div' },
+    { kind: 'field', field: 'crane_machine_days' },
+  ],
+  camera: [
+    { kind: 'field', field: 'camera_rate_month' },
+  ],
+  ai: [
+    { kind: 'field', field: 'ai_done' },
+    { kind: 'op', op: 'div' },
+    { kind: 'field', field: 'ai_total' },
+  ],
+  daily_work: [
+    { kind: 'field', field: 'report_days' },
+    { kind: 'op', op: 'div' },
+    { kind: 'field', field: 'ended_days' },
+  ],
+  duty_report: [
+    { kind: 'field', field: 'duty_done' },
+    { kind: 'op', op: 'div' },
+    { kind: 'field', field: 'duty_due' },
+  ],
+  meeting_report: [
+    { kind: 'field', field: 'meeting_done' },
+    { kind: 'op', op: 'div' },
+    { kind: 'field', field: 'meeting_due' },
+  ],
+  labor_warn: [
+    { kind: 'field', field: 'labor_closed' },
+    { kind: 'op', op: 'div' },
+    { kind: 'field', field: 'labor_total' },
+  ],
+}
+
 let indicatorState = ASSESSMENT_INDICATORS.map((item) => cloneIndicator({
   ...item,
   builtin: true,
   rule_desc: item.calc_rule,
   formula: DEFAULT_FORMULAS[item.id] || [{ kind: 'field', field: '' }],
 }, true))
+const DEFAULT_GRADES = [
+  { id: 'g1', name: '优', min: 80, max: 100, min_inclusive: false, color: '#67c23a' },
+  { id: 'g2', name: '良', min: 60, max: 80, min_inclusive: false, color: '#409eff' },
+  { id: 'g3', name: '中', min: 40, max: 60, min_inclusive: false, color: '#e6a23c' },
+  { id: 'g4', name: '差', min: 0, max: 40, min_inclusive: true, color: '#f56c6c' },
+]
+
+/** 扣分为 null 表示不涉及。顺序与 ASSESSMENT_INDICATORS 一致。 */
+const WEEK_DEDUCT = {
+  0: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  1: [0, 2, 0, null, 1, 0, 2, 0, 2, 0],
+  2: [7, 7, 4, 3.2, 3, 2, 7, 8, 4, 2],
+  3: [7, 7, 7, 5.6, 7, 7, 7, 10, 10, 7],
+  4: [2, 2, 1, 0.8, 7, 2, 2, 2, 0, 2],
+  5: [2, 7, 2, 1.6, 2, 3, 5, 5, 3, 5],
+  6: [0, 1, 3, 0, 1, 1, 0, 0, 1, 2],
+  7: [2, 1, 2, 0, 2, 1, 0, 2, 2, 0],
+}
+
+const NOT_INVOLVED_NOTE = {
+  crane: '本周期无在场塔吊',
+  duty_report: '本周期无应报值班表',
+  meeting_report: '本周期无应召开监理例会',
+  daily_work: '本周期无可填报日期',
+  labor_warn: '本周期无实名制预警',
+}
+
+const catalog = buildCocProjectOptions().slice(0, 9)
+// 演示种子：历史项目（用于「历史项目不参与评分」开关：打开时显示并强制关闭，关闭时列表不显示）
+catalog.push({ id: 'p-hist-001', label: '已完工联络道改造（历史）', fullName: '已完工联络道改造（历史）', status: '历史' })
+
+const projectMatrix = {}
+catalog.forEach((item) => {
+  const participate = item.status !== '历史'
+  projectMatrix[item.id] = {}
+  ASSESSMENT_INDICATORS.forEach((indicator) => {
+    projectMatrix[item.id][indicator.id] = participate
+  })
+})
+
+/** 项目考核类型（每个项目固定一种，可单独调整；演示按项目序位分配，前 5 个在建、第 6～7 个收尾、其余在建） */
+const TYPE_BY_INDEX = ['build', 'build', 'build', 'build', 'build', 'close', 'close']
+const projectTypeState = {}
+catalog.forEach((item, index) => {
+  projectTypeState[item.id] = TYPE_BY_INDEX[index] || 'build'
+})
+
+/** 项目考核类型变更记录：{ previousType, changedOrder }，用于历史期按原类型计分 */
+const typeHistoryState = {}
+
+/** 指定项目在指定期次生效的考核类型（历史期不因后续调整重算） */
+function typeOfPeriod(projectId, periodId) {
+  const order = PERIOD_ORDER[periodId] ?? CURRENT_PERIOD_ORDER
+  const history = typeHistoryState[projectId] || []
+  let type = projectTypeState[projectId] || 'build'
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    if (history[i].changedOrder > order) type = history[i].previousType
+    else break
+  }
+  return type
+}
+
 let gradeState = DEFAULT_GRADES.map((item) => ({ ...item }))
 
 function periodKind(periodId) {
@@ -886,6 +899,12 @@ function deductOf(projectIndex, indicatorIndex, periodId) {
 
 function valueText(indicator, deduct) {
   if (deduct === null) return ''
+  if (indicator.id === 'camera_offline_days') {
+    return deduct === 0 ? '0 个' : `${Math.max(1, Math.round(deduct))} 个`
+  }
+  if (indicator.id === 'labor_att_days') {
+    return `${deduct === 0 ? 0 : Math.round(deduct * 5)} 天`
+  }
   if (indicator.value_unit === '百分比') {
     const rate = Math.max(0, 100 - deduct * 4)
     return `${rate.toFixed(1)}%`
@@ -916,7 +935,7 @@ function rawMetricText(item, deduct) {
     const pct = rate.toFixed(1)
     switch (item.id) {
       case 'inspect':
-        return `本月巡检任务 40 项，已完成 ${count(40)} 项，完成比例 ${pct}%`
+        return `本月安全巡检任务 40 项，已完成 ${count(40)} 项，完成比例 ${pct}%`
       case 'hazard':
         return `本月创建隐患 30 项，已关闭 ${count(30)} 项，整改率 ${pct}%`
       case 'manage_att':
@@ -933,6 +952,8 @@ function rawMetricText(item, deduct) {
         return `本月应召开监理例会 4 次，已上报 ${count(4)} 次，完成率 ${pct}%`
       case 'labor_warn':
         return `本月生成实名制预警 20 条，已关闭 ${count(20)} 条，处置率 ${pct}%`
+      case 'inspect_record_rate':
+        return `本月已登记巡检记录 ${count(30)} 天，登记率 ${pct}%`
       default:
         return `指标值 ${pct}%`
     }
@@ -940,6 +961,18 @@ function rawMetricText(item, deduct) {
   if (item.value_unit === '次/台·日') {
     const intensity = deduct === 0 ? 0 : deduct * 2
     return `本月塔吊累计报警 ${Math.round(intensity * 30)} 次，累计在场 30 台日，报警强度 ${intensity.toFixed(1)} 次/台·日`
+  }
+  const count = deduct === 0 ? 0 : Math.max(1, Math.round(deduct / 2))
+  if (item.value_unit === '条') {
+    if (item.id === 'hazard_overdue') return `逾期未闭环隐患 ${count} 条`
+    if (item.id === 'qm_hazard_overdue') return `逾期未闭环质量隐患 ${count} 条`
+    return `${count} 条`
+  }
+  if (item.value_unit === '个') {
+    return `连续离线超过 7 天的摄像头 ${deduct === 0 ? 0 : Math.max(1, Math.round(deduct))} 个`
+  }
+  if (item.value_unit === '天') {
+    return `连续未上报考勤 ${deduct === 0 ? 0 : Math.round(deduct * 5)} 天`
   }
   return ''
 }
@@ -966,7 +999,7 @@ function seededDeduct(projectId, indicatorId, periodId, cap) {
 
 function buildLines(projectIndexValue, periodId, projectId) {
   const typeId = typeOfPeriod(projectId, periodId)
-  return indicatorState
+  const lines = indicatorState
     .filter((item) => item.enabled && projectUsesIndicator(projectId, item.id))
     .map((item) => {
       // 按项目考核类型取该指标的扣分上限；为 0 表示该类型不考核此指标
@@ -995,15 +1028,14 @@ function buildLines(projectIndexValue, periodId, projectId) {
         raw_text: custom
           ? '--'
           : involved
-            ? isLegacy
-              ? rawMetricText(item, deduct)
-              : `${catName}指标，本期扣 ${deduct} 分`
+            ? `${rawMetricText(item, deduct)}，本期扣 ${deduct} 分`
             : (NOT_INVOLVED_NOTE[item.id] || '不涉及'),
         deduct,
         note: custom ? '公式不重算，本项扣 0 分' : (involved ? (deduct > 0 ? '未达标' : '达标') : (NOT_INVOLVED_NOTE[item.id] || '不涉及')),
       }
     })
     .filter(Boolean)
+  return sortLinesByDisplayOrder(lines)
 }
 
 function projectIndex(projectId) {
@@ -1038,16 +1070,42 @@ function withFormulaRule(item) {
 }
 
 export function listIndicatorConfigs() {
-  return indicatorState.map((item) => withFormulaRule(item))
+  return sortByDisplayOrder(indicatorState).map((item) => withFormulaRule(item))
 }
 
 export function getAssessmentIndicators() {
-  return indicatorState.filter((item) => item.enabled).map((item) => withFormulaRule(item))
+  return sortByDisplayOrder(indicatorState.filter((item) => item.enabled)).map((item) => withFormulaRule(item))
 }
+
+/** 期次分组：仅月度（排名页下拉只列已结束月份，当月不展示；周/季本期不提供） */
+function buildMonthGroup() {
+  const now = new Date()
+  const options = []
+  for (let i = 1; i <= 3; i += 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    options.push({ id: i === 1 ? 'month-prev' : `month-prev${i}`, label: `${d.getFullYear()}年${d.getMonth() + 1}月` })
+  }
+  return { id: 'month', label: '月度', options }
+}
+const PERIOD_GROUPS = [buildMonthGroup()]
 
 export function listPeriodGroups() {
   return PERIOD_GROUPS
 }
+
+/**
+ * 期次序号：数值越大越新，切换类型只影响当期及以后；已结束月份序号均小于当期，改类型不重算其名次。
+ */
+const PERIOD_ORDER = {
+  'week-prev': 0,
+  'week-current': 1,
+  'month-prev2': -1,
+  'month-prev': 0,
+  'month-prev3': -2,
+  'quarter-prev': 0,
+  'quarter-current': 1,
+}
+const CURRENT_PERIOD_ORDER = 1
 
 const PERIOD_PREV = {
   'week-current': 'week-prev',
@@ -1071,54 +1129,6 @@ function periodLabelOf(periodId) {
 
 function round1(value) {
   return Math.round(value * 10) / 10
-}
-
-/** 指标整改建议话术（自动结论文案用） */
-const INDICATOR_ADVICE = {
-  inspect: '加强巡检任务派发与过程督促，确保按期完成',
-  hazard: '压实隐患整改责任，逾期未闭环隐患需挂牌督办',
-  manage_att: '严格考勤管理，落实施工与监理人员到岗履职',
-  crane: '加强塔吊日常检查与报警处置，降低报警强度',
-  camera: '排查离线摄像头并限期恢复，保障在线率',
-  ai: '提高 AI 预警响应与处置效率',
-  daily_work: '落实每日施工作业按时填报',
-  duty_report: '提前编排并按时上报值班表',
-  meeting_report: '按期召开监理例会并上传纪要',
-  labor_warn: '及时处置实名制预警，规范用工管理',
-  progress_plan: '跟踪月度进度计划执行，偏差及时纠偏',
-  milestone: '盯控关键节点，提前暴露滞后风险',
-  hazard_overdue: '建立逾期隐患清单，逐条销项',
-  brand_apply: '提前准备品牌报审资料，提高一次通过率',
-  mat_doc: '完善材料设备进场资料，避免资料缺失',
-  qm_inspect: '按节点推进质量验评，及时提交验收',
-  qm_pass: '提升质量验评一次通过率，减少返工',
-  qm_hazard: '加强质量隐患整改闭环',
-  sampling_coop_supervisor: '督促监理单位按期完成隐患抽检',
-  sampling_coop_construction: '督促施工单位按期完成隐患抽检',
-}
-
-/** 整改建议的责任岗位与时限（用户 2026-11-10：数据拼装 + 责任 + 时限） */
-const CATEGORY_SUGGEST_META = {
-  progress: { owner: '工程管理部 · 进度工程师', due: '次月 15 日前' },
-  coc: { owner: 'COC 调度中心 · 调度员', due: '次月 5 日前' },
-  inspection: { owner: '安质部 · 隐患督办员', due: '次月 10 日前' },
-  safety: { owner: '安质部 · 安全管理员', due: '次月 10 日前' },
-  quality: { owner: '质量管理部 · 质量工程师', due: '次月 10 日前' },
-  pre: { owner: '工程管理部 · 前期报建专员', due: '次月 15 日前' },
-  close: { owner: '工程管理部 · 竣工资料专员', due: '次月 20 日前' },
-}
-const INDICATOR_SUGGEST_META = {
-  sampling_coop_supervisor: { owner: '监理单位 · 项目监理部', due: '次月 10 日前' },
-  sampling_coop_construction: { owner: '施工单位 · 项目部', due: '次月 10 日前' },
-  brand_apply: { owner: '质量管理部 · 品牌报审专员', due: '次月 10 日前' },
-  mat_doc: { owner: '质量管理部 · 材料管理员', due: '次月 10 日前' },
-  labor_warn: { owner: '综合管理部 · 实名制管理员', due: '次月 10 日前' },
-}
-function suggestMetaOf(indicatorId) {
-  if (INDICATOR_SUGGEST_META[indicatorId]) return INDICATOR_SUGGEST_META[indicatorId]
-  const indicator = ASSESSMENT_INDICATORS.find((item) => item.id === indicatorId)
-  const category = indicator?.category || 'safety'
-  return CATEGORY_SUGGEST_META[category] || { owner: '安质部', due: '次月 15 日前' }
 }
 
 function buildRankingLive(periodId) {
@@ -1283,7 +1293,8 @@ export function summarizeRanking(rows) {
 
 /**
  * 排名结论（指标卡下方的总结性/结论性内容）
- * 5 段：总体情况 / 尾部短板 / 共性短板指标 / 重点提示 / 整改建议（各段同时输出短句 short，供一行展示）
+ * 4 段：总体情况 / 尾部短板 / 共性短板指标 / 重点提示（各段同时输出短句 short，供一行展示）
+ * 高维度综述固定为 3 张卡片：总体表现 / 短板分布 / 趋势与提示（2026-12-07 去掉「整改建议」）
  * 全部由排名数据规则化生成，可复现、不做主观发挥。
  */
 export function buildRankingConclusion(periodId) {
@@ -1291,7 +1302,7 @@ export function buildRankingConclusion(periodId) {
   const snapshotGrades = getRankingGrades(periodId)
   const periodLabel = periodLabelOf(periodId)
   if (!rows.length) {
-    return { empty: true, periodLabel, overall: null, top: null, bottom: null, weakIndicators: [], alerts: [], suggestions: [], dimensions: [] }
+    return { empty: true, periodLabel, overall: null, top: null, bottom: null, weakIndicators: [], alerts: [], dimensions: [] }
   }
 
   const prevRows = PERIOD_PREV[periodId] ? buildRanking(PERIOD_PREV[periodId]) : []
@@ -1432,23 +1443,7 @@ export function buildRankingConclusion(periodId) {
     })
   }
 
-  // ⑥ 整改建议
-  const suggestions = weakIndicators.map((item) => {
-    const meta = suggestMetaOf(item.indicator_id)
-    return {
-      indicator_id: item.indicator_id,
-      name: item.name,
-      text: INDICATOR_ADVICE[item.indicator_id] || `针对「${item.name}」制定专项改进措施，纳入下期考核跟踪`,
-      owner: meta.owner,
-      due: meta.due,
-    }
-  })
-  const alertShort = alertItems.map((item) => item.short).filter(Boolean).join(' · ') || '无'
-  const suggestionsShort = suggestions.length
-    ? `${suggestions[0].name}${suggestions.length > 1 ? ` 等 ${suggestions.length} 项` : ''}`
-    : '无'
-
-  // ⑦ 高维度综述：按「总体表现 / 短板分布 / 趋势与提示 / 整改建议」四个维度横向分布，
+  // ⑥ 高维度综述：按「总体表现 / 短板分布 / 趋势与提示」三个维度横向分布，
   //    每个维度提炼 3 条辅助决策、提醒问题的关键信息（卡片式）。
   const padItems = (items) => {
     const list = items.slice(0, 3)
@@ -1488,6 +1483,9 @@ export function buildRankingConclusion(periodId) {
     const head = list.slice(0, limit).join('、')
     return list.length > limit ? `${head} 等 ${list.length} 个` : head
   }
+  /** 对比类数值的强调色：提升=up（绿）、下降=down（红）、持平=flat（灰） */
+  const deltaTone = (value) => (value > 0 ? 'up' : value < 0 ? 'down' : 'flat')
+  const signed = (value) => `${value > 0 ? '+' : ''}${value}`
   const dimensions = [
     {
       key: 'overall',
@@ -1495,7 +1493,17 @@ export function buildRankingConclusion(periodId) {
       tone: 'primary',
       items: padItems([
         { label: '考核范围', text: `${rows.length} 个项目${typeText ? `（${typeText}）` : ''}` },
-        { label: '平均得分', text: `${avg} 分${avgDelta === null ? '' : `（环比${avgDelta >= 0 ? '+' : ''}${avgDelta} 分）`}` },
+        avgDelta === null
+          ? { label: '平均得分', text: `${avg} 分` }
+          : {
+              label: '平均得分',
+              text: `${avg} 分（环比${signed(avgDelta)} 分）`,
+              segments: [
+                { text: `${avg} 分（环比` },
+                { text: signed(avgDelta), tone: deltaTone(avgDelta) },
+                { text: ' 分）' },
+              ],
+            },
         { label: '等级分布', text: gradeText || '—' },
       ]),
     },
@@ -1511,7 +1519,17 @@ export function buildRankingConclusion(periodId) {
       tone: 'info',
       items: padItems([
         mom
-          ? { label: '环比', text: `均分${mom.avgDelta >= 0 ? '+' : ''}${mom.avgDelta} 分（上升 ${mom.up} / 下降 ${mom.down}）` }
+          ? {
+              label: '环比',
+              text: `均分${signed(mom.avgDelta)} 分（上升 ${mom.up} / 下降 ${mom.down}）`,
+              segments: [
+                { text: `均分${signed(mom.avgDelta)} 分（上升 ` },
+                { text: String(mom.up), tone: mom.up > 0 ? 'up' : 'flat' },
+                { text: ' / 下降 ' },
+                { text: String(mom.down), tone: mom.down > 0 ? 'down' : 'flat' },
+                { text: '）' },
+              ],
+            }
           : { label: '环比', text: '上期无可比数据' },
         {
           label: '连续两期下滑',
@@ -1520,6 +1538,13 @@ export function buildRankingConclusion(periodId) {
             : prev2Rows.length
               ? '无连续两期下滑的项目'
               : '历史期次不足，暂无法判断',
+          segments: continuousDownItems.length
+            ? [
+                { text: '共 ' },
+                { text: String(continuousDownItems.length), tone: 'down' },
+                { text: ` 个：${summarizeList(continuousDownItems)}` },
+              ]
+            : null,
         },
         {
           label: '新进末位等级',
@@ -1528,20 +1553,15 @@ export function buildRankingConclusion(periodId) {
               ? `新增 ${newWorstRows.length} 个「${worstName}」项目：${summarizeList(newWorstRows.map((row) => row.project_name))}`
               : `无新进「${worstName}」等级项目`
             : '未配置等级',
+          segments: worstName && newWorstRows.length
+            ? [
+                { text: '新增 ' },
+                { text: String(newWorstRows.length), tone: 'down' },
+                { text: ` 个「${worstName}」项目：${summarizeList(newWorstRows.map((row) => row.project_name))}` },
+              ]
+            : null,
         },
       ]),
-    },
-    {
-      key: 'action',
-      title: '整改建议',
-      tone: 'success',
-      items: padItems(
-        suggestions.map((item, index) => ({
-          label: `建议 ${index + 1}`,
-          text: `${item.name}：${item.text}`,
-          meta: `责任：${item.owner} · 时限：${item.due}`,
-        })),
-      ),
     },
   ]
 
@@ -1554,9 +1574,7 @@ export function buildRankingConclusion(periodId) {
     weakText,
     weakShort,
     alerts: alertItems,
-    alertShort,
-    suggestions,
-    suggestionsShort,
+    alertShort: alertItems.map((item) => item.short).filter(Boolean).join(' · ') || '无',
     dimensions,
     generatedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
   }
@@ -1695,11 +1713,9 @@ export function saveAssessmentIndicators(indicators) {
   return { ok: true }
 }
 
-/** 等级固定 4 档，分数区间固定（用户 2026-11-10 裁决：数量固定，只支持改文字与颜色） */
-const FIXED_GRADE_BOUNDS = [0, 40, 60, 80, 100]
-
+/** 等级默认 4 档，支持新增 / 删除档位，至少保留一档（[0，100]）；名称、颜色与分数区间边界可修改（0 与 100 固定） */
 export function saveAssessmentGrades(grades) {
-  if (grades.length !== FIXED_GRADE_BOUNDS.length - 1) return { ok: false, msg: '等级固定为 4 档，不支持增删' }
+  if (!grades || !grades.length) return { ok: false, msg: '至少保留一个等级档位（覆盖 [0，100]）' }
   const names = grades.map((item) => String(item.name || '').trim())
   if (names.some((name) => !name)) return { ok: false, msg: '请填写等级名称' }
   if (new Set(names).size !== names.length) return { ok: false, msg: '等级名称不能重复' }
@@ -1711,13 +1727,14 @@ export function saveAssessmentGrades(grades) {
     min_cmp: item.min_cmp || (index === 0 ? 'gte' : 'gt'),
     color: item.color || '#909399',
   }))
-  // 分数区间固定：必须恰好覆盖 0～100 的 4 个固定区间
-  const pairs = rows
-    .map((item) => [item.min, item.max])
-    .sort((left, right) => left[0] - right[0])
-  const fixedPairs = FIXED_GRADE_BOUNDS.slice(0, -1).map((min, index) => [min, FIXED_GRADE_BOUNDS[index + 1]])
-  const boundsOk = pairs.length === fixedPairs.length && pairs.every((pair, index) => pair[0] === fixedPairs[index][0] && pair[1] === fixedPairs[index][1])
-  if (!boundsOk) return { ok: false, msg: '等级分数区间固定（100 / 80 / 60 / 40），不可修改' }
+  const badNum = rows.find((item) => Number.isNaN(item.min) || Number.isNaN(item.max) || item.min < 0 || item.max > 100 || item.min > item.max)
+  if (badNum) return { ok: false, msg: '分数区间须为 0～100 内的有效数值，且下限不大于上限' }
+  const sorted = [...rows].sort((left, right) => left.min - right.min || left.max - right.max)
+  if (sorted[0].min !== 0) return { ok: false, msg: '最低档分数区间须从 0 分起' }
+  if (sorted[sorted.length - 1].max !== 100) return { ok: false, msg: '最高档分数区间须至 100 分止' }
+  for (let i = 0; i < sorted.length - 1; i += 1) {
+    if (sorted[i].max !== sorted[i + 1].min) return { ok: false, msg: '分数区间须从低到高首尾相接、不重不漏地覆盖 0～100 分' }
+  }
   const stored = [...rows].sort((left, right) => right.max - left.max || right.min - left.min)
   gradeState = stored.map((item) => ({
     id: item.id,

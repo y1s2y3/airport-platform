@@ -131,7 +131,8 @@ const projectStatus = ref('')
 const excludeHistorical = ref(getExcludeHistorical())
 const filteredProjects = computed(() => {
   const text = projectKeyword.value.trim()
-  return projects.value.filter((row) => {
+  const base = excludeHistorical.value ? projects.value : projects.value.filter((row) => row.project_status !== '历史')
+  return base.filter((row) => {
     const nameOk = !text || String(row.project_name || '').includes(text)
     const statusOk = !projectStatus.value || row.project_status === projectStatus.value
     return nameOk && statusOk
@@ -182,11 +183,25 @@ function saveGrades() {
     return
   }
   grades.value = gradeRowsFromState(getAssessmentGrades())
-  ElMessage.success('等级已保存；已结束月份结果不变，次月统计起生效')
+  ElMessage.success('等级已保存；自次月统计起生效，已结束月份名次不变')
 }
 
 function resetGrades() {
   grades.value = gradeRowsFromState(getAssessmentGrades())
+}
+
+/** 新增档位：在最低档下方追加一档空白行（名称「新档位」、默认灰色） */
+function addGrade() {
+  grades.value.push({ id: `g-new-${Date.now()}`, name: '新档位', min: 0, max: 0, color: '#909399', min_cmp: 'gt', max_cmp: 'lte' })
+}
+
+/** 删除档位：至少保留一档 */
+function removeGrade(index) {
+  if (grades.value.length <= 1) {
+    ElMessage.warning('至少保留一个等级档位')
+    return
+  }
+  grades.value.splice(index, 1)
 }
 
 </script>
@@ -250,13 +265,14 @@ function resetGrades() {
 
       <template v-else>
         <div class="grade-tip">
-          等级固定为 4 档，仅可修改名称与颜色；分数区间固定（100 / 80 / 60 / 40），不可增删档位。
+          等级默认 4 档（优 / 良 / 中 / 差），支持新增或删除档位，至少保留一档（[0，100]）；名称、颜色与区间边界可改，多档时最低档下限 0 与最高档上限 100 固定不可改；区间须从低到高首尾相接、不重不漏地覆盖 0～100 分，开闭规则固定为前开后闭（下限不含、上限含，0 与 100 恒含）。
         </div>
         <div class="grade-board">
           <div class="grade-head">
             <span class="grade-col-name">等级</span>
             <span class="grade-col-color">颜色</span>
             <span>分数区间</span>
+            <span class="grade-col-op">操作</span>
           </div>
           <div v-for="(row, index) in grades" :key="row.id" class="grade-line">
             <div class="grade-name">
@@ -272,8 +288,8 @@ function resetGrades() {
               <el-color-picker v-model="row.color" :disabled="!canSave" :predefine="GRADE_PALETTE" aria-label="等级颜色" />
             </div>
             <div class="band-line">
-              <el-input-number v-model="row.min" :min="0" :max="100" :controls="false" disabled />
-              <el-select v-model="row.min_cmp" class="band-op" disabled>
+              <el-input-number v-model="row.min" :min="0" :max="100" :controls="false" :disabled="!canSave || row.min === 0" />
+              <el-select v-model="row.min_cmp" class="band-op" :disabled="!canSave || index === 0 || row.min === 0">
                 <el-option label="≤" value="gte" />
                 <el-option label="<" value="gt" />
               </el-select>
@@ -282,10 +298,12 @@ function resetGrades() {
                 <el-option label="≤" value="lte" />
                 <el-option label="<" value="lt" />
               </el-select>
-              <el-input-number v-model="row.max" :min="0" :max="100" controls-position="right" disabled />
+              <el-input-number v-model="row.max" :min="0" :max="100" controls-position="right" :disabled="!canSave || row.max === 100" />
             </div>
+            <el-button class="grade-del" text type="danger" :disabled="!canSave || grades.length <= 1" @click="removeGrade(index)">删除</el-button>
           </div>
           <div class="grade-footer">
+            <el-button :disabled="!canSave" @click="addGrade">新增档位</el-button>
             <el-button type="primary" :disabled="!canSave" @click="saveGrades">保存</el-button>
             <el-button :disabled="!canSave" @click="resetGrades">取消</el-button>
           </div>
@@ -353,6 +371,7 @@ function resetGrades() {
 .grade-head { margin-bottom: 12px; font-weight: 600; }
 .grade-col-name, .grade-name { width: 180px; flex: none; }
 .grade-col-color, .grade-color { width: 56px; flex: none; }
+.grade-col-op { width: 64px; flex: none; }
 .grade-name { display: flex; flex-direction: column; }
 .grade-input-error :deep(.el-input__wrapper) { box-shadow: 0 0 0 1px #f56c6c inset; }
 .grade-footer { display: flex; justify-content: center; gap: 12px; margin-top: 28px; }

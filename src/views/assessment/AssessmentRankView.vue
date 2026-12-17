@@ -5,7 +5,6 @@ import { isHazardSamplingIndicatorVisible } from '../../config/hazardSamplingVis
  * 查看明细用抽屉，不切换顶栏项目。
  */
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import { useCurrentProject } from '../../composables/useCurrentProject'
 import {
@@ -33,16 +32,21 @@ const ranking = computed(() => buildRanking(periodId.value))
 const grades = computed(() => getRankingGrades(periodId.value))
 /** 本期考核综述（指标卡下方的结论性内容，规则化自动生成） */
 const conclusion = computed(() => buildRankingConclusion(periodId.value))
-/** 综述头部一句话：项目数 · 均分 · 环比（下方为各分类卡片与 3 个重要指标） */
+/** 综述头部一句话：项目数 · 均分 · 环比（环比值单独着色突出） */
 const conclusionSummary = computed(() => {
   const data = conclusion.value
-  if (!data || data.empty) return ''
+  if (!data || data.empty) return null
   const metrics = data.overall?.metrics || {}
   const delta = metrics.avgDelta
-  const deltaText = delta === null || delta === undefined ? '' : ` · 环比${delta >= 0 ? '+' : ''}${delta}`
-  return `${metrics.count || 0} 个项目 · 均分 ${metrics.avg ?? '--'} 分${deltaText}`
+  const base = `${metrics.count || 0} 个项目 · 均分 ${metrics.avg ?? '--'} 分`
+  if (delta === null || delta === undefined) return { base, deltaText: '', tone: '' }
+  return {
+    base,
+    deltaText: `环比${delta > 0 ? '+' : ''}${delta}`,
+    tone: delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat',
+  }
 })
-const typeTagType = { pre: 'warning', build: 'primary', close: 'success' }
+const typeTagType = { build: 'primary', close: 'success' }
 
 const filtered = computed(() => {
   const text = keyword.value.trim()
@@ -109,10 +113,6 @@ function openDetail(row) {
   drawerRow.value = row
   drawerVisible.value = true
 }
-
-function exportRank() {
-  ElMessage.warning('导出格式尚未确认，当前仅保留查询')
-}
 </script>
 
 <template>
@@ -130,11 +130,20 @@ function exportRank() {
     </div>
 
     <template v-if="isHqSelected">
-      <!-- 本期考核综述：按高维度（总体表现 / 短板分布 / 趋势与提示 / 整改建议）横向分布，每个维度提炼 3 条关键信息 -->
+      <!-- 本期考核综述：按高维度（总体表现 / 短板分布 / 趋势与提示）横向分布，每个维度提炼 3 条关键信息 -->
       <section v-if="!conclusion.empty" class="conclusion-card">
         <div class="conclusion-head">
           <span class="conclusion-title">本期考核综述</span>
-          <span class="conclusion-sub">{{ conclusion.periodLabel }} · {{ conclusionSummary }} · 按排名数据自动生成</span>
+          <span class="conclusion-sub">
+            <template v-if="conclusionSummary">{{ conclusion.periodLabel }} · {{ conclusionSummary.base }}<template
+              v-if="conclusionSummary.deltaText"
+            >{{ ' · ' }}</template><span
+              v-if="conclusionSummary.deltaText"
+              class="cd-seg"
+              :class="`cd-seg--${conclusionSummary.tone}`"
+            >{{ conclusionSummary.deltaText }}</span> · 按排名数据自动生成</template>
+            <template v-else>{{ conclusion.periodLabel }} · 按排名数据自动生成</template>
+          </span>
         </div>
         <div class="conclusion-dims">
           <div v-for="dim in conclusion.dimensions" :key="dim.key" class="cd-card" :class="`is-${dim.tone}`">
@@ -147,7 +156,16 @@ function exportRank() {
                 <span class="cd-idx">{{ ['①', '②', '③'][idx] }}</span>
                 <div class="cd-body">
                   <span v-if="item.label && item.label !== '—'" class="cd-label">{{ item.label }}</span>
-                  <span class="cd-text" :title="item.text">{{ item.text }}</span>
+                  <span class="cd-text" :title="item.text">
+                    <template v-if="item.segments && item.segments.length">
+                      <span
+                        v-for="(seg, segIdx) in item.segments"
+                        :key="segIdx"
+                        :class="seg.tone ? ['cd-seg', `cd-seg--${seg.tone}`] : null"
+                      >{{ seg.text }}</span>
+                    </template>
+                    <template v-else>{{ item.text }}</template>
+                  </span>
                   <span v-if="item.meta" class="cd-meta">{{ item.meta }}</span>
                 </div>
               </li>
@@ -160,7 +178,6 @@ function exportRank() {
         <el-input v-model="keyword" clearable placeholder="项目名称" style="width: 240px" :prefix-icon="Search" aria-label="项目名称" />
         <el-button type="primary" :icon="Search" @click="search">查询</el-button>
         <el-button :icon="Refresh" @click="reset">重置</el-button>
-        <el-button @click="exportRank">导出</el-button>
       </div>
 
       <div class="rank-layout">
@@ -334,9 +351,14 @@ function exportRank() {
 .conclusion-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
 .conclusion-title { font-size: 16px; font-weight: 700; color: var(--ap-text, #303133); padding-left: 10px; border-left: 4px solid var(--ap-primary, #91003d); }
 .conclusion-sub { font-size: 12px; color: var(--ap-text-muted, #909399); }
-/* 综述：四个高维度卡片（总体表现 / 短板分布 / 趋势与提示 / 整改建议） */
+/* 综述关键数值强调：环比 / 上升 / 下降 等对比类指标单独着色（提升=绿、下降=红、持平=灰） */
+.cd-seg { font-weight: 700; font-variant-numeric: tabular-nums; }
+.cd-seg--up { color: #43a047; }
+.cd-seg--down { color: #e53935; }
+.cd-seg--flat { color: var(--ap-text-muted, #909399); }
+/* 综述：三个高维度卡片（总体表现 / 短板分布 / 趋势与提示） */
 .conclusion-dims { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-@media (min-width: 1200px) { .conclusion-dims { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .conclusion-dims { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .cd-card {
   position: relative;
   overflow: hidden;

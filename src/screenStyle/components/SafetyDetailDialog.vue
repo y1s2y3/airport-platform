@@ -1154,7 +1154,7 @@ function handleBackdrop(event) {
               <option v-for="item in periods" :key="item.id" :value="item.id">{{ item.label }}</option>
             </select>
             <select v-model="assessmentType" aria-label="考核类型">
-              <option value="">全部考核类型</option><option value="pre">前期</option><option value="build">在建</option><option value="close">收尾</option>
+              <option value="">全部考核类型</option><option value="build">在建</option><option value="close">收尾</option>
             </select>
             <input v-model="keyword" type="search" aria-label="搜索考核项目" placeholder="搜索项目">
           </div>

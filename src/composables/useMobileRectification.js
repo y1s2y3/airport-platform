@@ -1,4 +1,4 @@
-﻿import { computed, reactive } from 'vue'
+import { computed, reactive } from 'vue'
 import { getProjectRectifierLabel, getProjectReviewerLabel, getConfiguredPersonLabel, getProjectApproverLabel, getInspectionCopyDefaults, getInspectionPersonConfig } from './useInspectionPersonConfig'
 import { addMobileInspectionTask, getMobileInspectionTask, getInspectionTaskForRectification, listMobileInspectionTasks, registerInspectionTaskListener, retainInspectionTask, updateMobileInspectionTask } from '../mock/mobileInspectionTasks'
 import { getCurrentUserSnapshot } from '../mock/currentUser'
@@ -6,6 +6,7 @@ import { getHeaderProjectLabel } from './useCurrentProject'
 import { normalizeHazardCategory } from '../config/inspectionManagement'
 import { COC_PROJECT_OPTIONS } from '../config/projectOptions.js'
 import { createInspectionWorkflowExamples, isInspectionCopyExample } from '../mock/inspectionWorkflowExamples.js'
+import { createPendingAcceptanceRectifications } from '../mock/inspectionPendingAcceptance.js'
 
 import { inspectionDateKey } from '../utils/inspectionLedgerDates'
 import { storeRectificationPhotos } from '../utils/inspectionRectificationPhotos'
@@ -505,6 +506,10 @@ export function ensureInspectionWorkflowExamples() {
 }
 ensureInspectionWorkflowExamples()
 ensurePerProjectCoverage()
+// 「待验收」演示数据：放在演示脚手架之后注入，不带脚手架标记，正常计入隐患台账与个人中心待办。
+for (const record of createPendingAcceptanceRectifications()) {
+  if (!mobileRectificationRecords.some(item => item.id === record.id)) mobileRectificationRecords.unshift(record)
+}
 /** 作废审批示例：绑定独立演示巡检单，供审批后从原巡检单回查整改单。 */
 function ensureVoidApprovalTask(record) {
   if (!record) return
