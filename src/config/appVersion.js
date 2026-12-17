@@ -17,6 +17,14 @@ export const APP_VERSION = `v${APP_VERSION_BASE}.${APP_VERSION_PATCH}`
  */
 export const VERSION_CHANGELOG = [
   {
+    version: 'v3.1.1.40',
+    date: '2026-12-17',
+    highlights: [
+      '考核指标配置：扣分上限与分档扣分支持一位小数输入；分类行去掉「已启用 X/X」计数与整类启用开关。',
+      '监理例会上报完成率：跨月周归属改为按该周周四所在月（例会统一周四召开）。',
+    ],
+  },
+  {
     version: 'v3.1.1.39',
     date: '2026-12-17',
     highlights: [

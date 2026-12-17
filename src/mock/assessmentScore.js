@@ -739,6 +739,7 @@ function projectUsesIndicator(projectId, indicatorId) {
 
 export function isProjectIncluded(projectId, options = {}) {
   const includeHidden = options.includeHidden !== false
+  if (!projectParticipate[projectId]) return false
   return indicatorState.some(
     (indicator) =>
       indicator.enabled &&
@@ -845,8 +846,11 @@ const catalog = buildCocProjectOptions().slice(0, 9)
 catalog.push({ id: 'p-hist-001', label: '已完工联络道改造（历史）', fullName: '已完工联络道改造（历史）', status: '历史' })
 
 const projectMatrix = {}
+/** 项目「是否参与评分」独立开关（不与矩阵内各指标开关联动；历史项目默认关） */
+const projectParticipate = {}
 catalog.forEach((item) => {
   const participate = item.status !== '历史'
+  projectParticipate[item.id] = participate
   projectMatrix[item.id] = {}
   ASSESSMENT_INDICATORS.forEach((indicator) => {
     projectMatrix[item.id][indicator.id] = participate
@@ -1050,6 +1054,7 @@ export function listAssessmentProjects() {
     project_status: !item.status || item.status === '--' ? '--' : item.status,
     assessment_type: getProjectAssessmentType(item.id),
     assessment_type_name: typeNameOf(getProjectAssessmentType(item.id)),
+    participate: !!projectParticipate[item.id],
     switches: { ...(projectMatrix[item.id] || {}) },
   }))
 }
@@ -1600,6 +1605,7 @@ export function saveAssessmentProjects(rows, options = {}) {
   rows.forEach((row) => {
     if (!projectMatrix[row.project_id]) return
     const blocked = excludeHistorical && row.project_status === '历史'
+    projectParticipate[row.project_id] = blocked ? false : row.participate !== false
     indicatorState.forEach((indicator) => {
       if (projectMatrix[row.project_id][indicator.id] === undefined && row.switches?.[indicator.id] === undefined) return
       projectMatrix[row.project_id][indicator.id] = blocked ? false : !!row.switches?.[indicator.id]

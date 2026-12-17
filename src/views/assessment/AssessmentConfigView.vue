@@ -3,9 +3,9 @@ import { isHazardSamplingIndicatorVisible } from '../../config/hazardSamplingVis
 /**
  * 考核配置。等级配置、考核项目仅指挥部可用（指标配置已并入「指标配置」页）。
  */
-import { computed, defineComponent, h, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { ElMessage, ElSwitch, ElTableColumn } from 'element-plus'
+import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
+import { ElMessage, ElMessageBox, ElSwitch, ElTableColumn } from 'element-plus'
 import { useCurrentProject } from '../../composables/useCurrentProject'
 import { projectStatusOptions } from '../../mock/projectBasicInfo'
 import {
@@ -30,16 +30,19 @@ const pageTitle = computed(() => ({ projects: '考核项目', grades: '等级配
 
 const projects = ref(listAssessmentProjects())
 const assessmentTypes = ASSESSMENT_TYPES
-/** 调整项目考核类型：即时保存，历史期得分不重算 */
+/** 调整项目考核类型：即时保存（不产生未保存状态），历史期得分不重算 */
 function changeProjectType(row, value) {
+  const prevDirty = dirty.value
   const result = saveProjectAssessmentType(row.project_id, value)
   if (!result.ok) {
     ElMessage.error(result.msg)
     const origin = listAssessmentProjects().find((item) => item.project_id === row.project_id)
     row.assessment_type = origin?.assessment_type
+    dirty.value = prevDirty
     return
   }
   row.assessment_type_name = assessmentTypes.find((item) => item.id === value)?.name || ''
+  dirty.value = prevDirty
   ElMessage.success(result.msg)
 }
 const indicators = ref(getAssessmentIndicators())
@@ -139,10 +142,6 @@ const filteredProjects = computed(() => {
   })
 })
 
-function rowAllOn(row) {
-  return visibleIndicators.value.length > 0 && visibleIndicators.value.every((item) => !!row.switches?.[item.id])
-}
-
 function setRowIndicators(row, value) {
   visibleIndicators.value.forEach((item) => {
     row.switches[item.id] = value
@@ -153,17 +152,56 @@ function historicalLocked(row) {
   return excludeHistorical.value && row.project_status === '历史'
 }
 
+/** 「是否参与评分」独立开关：仅控制该项目是否参与评分，不与各行指标开关联动 */
+function setRowParticipate(row, value) {
+  row.participate = value
+}
+
 watch(excludeHistorical, (value) => {
   if (!value) return
   projects.value.forEach((row) => {
-    if (row.project_status === '历史') setRowIndicators(row, false)
+    if (row.project_status === '历史') {
+      setRowIndicators(row, false)
+      row.participate = false
+    }
   })
 })
 
 watch(() => route.path, () => {
   indicators.value = getAssessmentIndicators()
   projects.value = listAssessmentProjects()
+  dirty.value = false
 })
+
+/** 未保存改动跟踪（考核项目矩阵与等级配置共用） */
+const dirty = ref(false)
+watch(projects, () => { dirty.value = true }, { deep: true })
+watch(excludeHistorical, () => { dirty.value = true })
+watch(grades, () => { dirty.value = true }, { deep: true })
+
+/** 离开页面：有未保存改动先确认，避免静默丢弃 */
+onBeforeRouteLeave(async () => {
+  if (!dirty.value) return true
+  try {
+    await ElMessageBox.confirm('当前有未保存的修改，离开后将丢弃，是否继续？', '未保存修改', {
+      type: 'warning',
+      confirmButtonText: '放弃修改并离开',
+      cancelButtonText: '取消',
+    })
+    return true
+  } catch {
+    return false
+  }
+})
+
+/** 刷新 / 关闭浏览器时提示（提示文案由浏览器控制） */
+function handleBeforeUnload(event) {
+  if (!dirty.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+onMounted(() => window.addEventListener('beforeunload', handleBeforeUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnload))
 
 function saveProjects() {
   const result = saveAssessmentProjects(projects.value, { excludeHistorical: excludeHistorical.value })
@@ -173,7 +211,8 @@ function saveProjects() {
   }
   projects.value = listAssessmentProjects()
   excludeHistorical.value = getExcludeHistorical()
-  ElMessage.success('考核项目已保存；已结束月份结果不变，次月统计起生效')
+  dirty.value = false
+  ElMessage.success('考核项目已保存：自次月统计起生效，已结束月份名次不变')
 }
 
 function saveGrades() {
@@ -183,11 +222,13 @@ function saveGrades() {
     return
   }
   grades.value = gradeRowsFromState(getAssessmentGrades())
+  dirty.value = false
   ElMessage.success('等级已保存；自次月统计起生效，已结束月份名次不变')
 }
 
 function resetGrades() {
   grades.value = gradeRowsFromState(getAssessmentGrades())
+  dirty.value = false
 }
 
 /** 新增档位：在最低档下方追加一档空白行（名称「新档位」、默认灰色） */
@@ -245,9 +286,14 @@ function removeGrade(index) {
               </el-select>
             </template>
           </el-table-column>
-          <el-table-column label="全部指标" width="110" align="center" fixed="left">
+          <el-table-column label="是否参与评分" width="120" align="center" fixed="left">
             <template #default="{ row }">
-              <el-switch :model-value="rowAllOn(row)" :disabled="!canSave || historicalLocked(row)" @change="(value) => setRowIndicators(row, value)" />
+              <el-switch
+                :model-value="!!row.participate"
+                :disabled="!canSave || historicalLocked(row)"
+                aria-label="是否参与评分"
+                @change="(value) => setRowParticipate(row, value)"
+              />
             </template>
           </el-table-column>
           <MatrixGroupColumns
