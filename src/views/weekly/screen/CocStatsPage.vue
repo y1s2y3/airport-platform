@@ -33,7 +33,7 @@ function exportBriefWord() {
     })
     .join('')
   const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(b.title)}</title>
-<style>${'body'}{font-family:'宋体';font-size:11pt;line-height:1.7}h1{font-family:'黑体';font-size:18pt;text-align:center}h2{font-family:'黑体';font-size:14pt;margin:14pt 0 6pt}h3{font-family:'黑体';font-size:12pt;margin:10pt 0 4pt}table{border-collapse:collapse;width:100%;font-size:10pt}th{background:#f2f2f2}td,th{border:1px solid #999;padding:4pt 6pt}</style></head><body>
+${'<' + 'style>'}body{font-family:'宋体';font-size:11pt;line-height:1.7}h1{font-family:'黑体';font-size:18pt;text-align:center}h2{font-family:'黑体';font-size:14pt;margin:14pt 0 6pt}h3{font-family:'黑体';font-size:12pt;margin:10pt 0 4pt}table{border-collapse:collapse;width:100%;font-size:10pt}th{background:#f2f2f2}td,th{border:1px solid #999;padding:4pt 6pt}${'</' + 'style>'}</head><body>
 <h1>${esc(b.title)}</h1><p style="text-align:center">（${esc(b.dateText)}）</p><p>${esc(b.intro)}</p>
 <h2>一、值班到岗</h2>${b.duty.map((t) => `<p>${esc(t)}</p>`).join('')}
 <h2>二、危险作业</h2>${b.danger.map((t) => `<p>${esc(t)}</p>`).join('')}
