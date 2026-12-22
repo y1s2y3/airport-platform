@@ -13,6 +13,7 @@ import {
 import {
   deriveReportDateFromMajorStart,
   getMajorWorkRegisterRecords,
+  majorWorkRegisterSourceLabel,
   removeMajorWorkRegisterRecord,
   saveMajorWorkRegisterRecord,
 } from '../../coc/utils/dailyWorkStorage.js'
@@ -24,13 +25,6 @@ import {
 import ProfilePersonContactList from '../../components/basicData/ProfilePersonContactList.vue'
 
 const { selectedProjectId, isHqSelected } = useCurrentProject()
-
-/** 来源口径与「每日施工作业」保持一致：导入 / 线下模板 / 手动 */
-const SOURCE_LABEL = {
-  manual: '手动',
-  import: '导入',
-  seed: '线下模板',
-}
 
 const list = ref([])
 const keyword = ref('')
@@ -112,10 +106,6 @@ function splitContactList(value) {
 
 function contactFieldBaseLabel(field) {
   return String(field?.label || '').replace('及手机号', '')
-}
-
-function sourceLabel(source) {
-  return SOURCE_LABEL[source] || source || '--'
 }
 
 function displayCell(value) {
@@ -506,7 +496,7 @@ onMounted(() => {
         <template #default="{ row }">{{ displayCell(row.endTime) }}</template>
       </el-table-column>
       <el-table-column label="来源" width="90" align="center">
-        <template #default="{ row }">{{ sourceLabel(row.source) }}</template>
+        <template #default="{ row }">{{ majorWorkRegisterSourceLabel(row.source) }}</template>
       </el-table-column>
       <el-table-column v-if="canManage" label="操作" width="150" fixed="right">
         <template #default="{ row }">

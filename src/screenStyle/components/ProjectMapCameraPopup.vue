@@ -1,7 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { ArrowLeft, Close } from '@element-plus/icons-vue'
-import ProjectAiAlertLedger from './ProjectAiAlertLedger.vue'
 import ProjectAiAlertSnapshot from './ProjectAiAlertSnapshot.vue'
 import ProjectAlertDetail from './ProjectAlertDetail.vue'
 import ProjectVideoFeed from './ProjectVideoFeed.vue'
@@ -11,48 +10,27 @@ const props = defineProps({
   project: { type: Object, required: true },
 })
 const emit = defineEmits(['close'])
-const showHistory = ref(false)
 const selectedAlert = ref(null)
 const closeButton = ref(null)
-const historyButton = ref(null)
-const historyBackButton = ref(null)
 const latestSnapshot = ref(null)
 const alertBackButton = ref(null)
 const alertTime = row => row.dashboardTime || row.occurredAt || ''
 const latestAlert = computed(() => props.device.alerts.reduce((latest, row) =>
   !latest || alertTime(row) > alertTime(latest) ? row : latest, null))
-let snapshotButton
-
 onMounted(() => closeButton.value?.focus({ preventScroll: true }))
 
-function openHistory() {
-  showHistory.value = true
-  nextTick(() => historyBackButton.value?.focus())
-}
-
-function closeHistory() {
-  showHistory.value = false
-  nextTick(() => historyButton.value?.focus())
-}
-
 function openAlert(row) {
-  snapshotButton = document.activeElement
   selectedAlert.value = row
   nextTick(() => alertBackButton.value?.focus())
 }
 
 function closeAlert() {
   selectedAlert.value = null
-  nextTick(() => {
-    const button = snapshotButton?.isConnected ? snapshotButton : latestSnapshot.value
-    button?.focus()
-    snapshotButton = null
-  })
+  nextTick(() => latestSnapshot.value?.focus())
 }
 
 function goBack() {
   if (selectedAlert.value) closeAlert()
-  else if (showHistory.value) closeHistory()
   else emit('close')
 }
 </script>
@@ -72,15 +50,12 @@ function goBack() {
         <div><dt>区域</dt><dd>{{ [project.name, device.area].filter(Boolean).join(' · ') }}</dd></div>
         <div><dt>状态</dt><dd class="hd-map-device-status" :data-status="device.deviceStatus">{{ device.deviceStatus || '未知' }}</dd></div>
       </dl>
-      <template v-if="!showHistory && !selectedAlert">
+      <template v-if="!selectedAlert">
         <section class="camera-live-panel" aria-label="实时画面">
           <ProjectVideoFeed :device="device" :demo="device.isDemo" />
         </section>
         <section class="camera-latest-alert" aria-labelledby="hd-project-camera-latest">
-          <div class="camera-section-heading">
-            <h3 id="hd-project-camera-latest">最新AI预警</h3>
-            <button ref="historyButton" type="button" class="hd-button" @click="openHistory">查看历史预警</button>
-          </div>
+          <h3 id="hd-project-camera-latest">最新AI预警</h3>
           <div v-if="latestAlert" class="camera-alert-preview">
             <button ref="latestSnapshot" type="button" class="camera-alert-snapshot hd-text-button"
               :aria-label="'查看最新预警详情 · ' + latestAlert.alertType" @click="openAlert(latestAlert)">
@@ -101,18 +76,9 @@ function goBack() {
           <p v-else class="camera-alert-empty">暂无 AI 预警记录</p>
         </section>
       </template>
-      <section v-if="showHistory" v-show="!selectedAlert" aria-labelledby="hd-project-camera-ledger">
-        <div class="camera-section-heading camera-history-heading">
-          <button ref="historyBackButton" type="button" class="hd-back-button" @click="closeHistory">
-            <ArrowLeft aria-hidden="true" />返回实时画面
-          </button>
-          <h3 id="hd-project-camera-ledger">AI预警台账</h3>
-        </div>
-        <ProjectAiAlertLedger :rows="device.alerts" :week-rows="device.weekAlerts" @select="openAlert" />
-      </section>
-      <section v-if="selectedAlert" aria-label="预警详情">
+      <section v-else aria-label="预警详情">
         <button ref="alertBackButton" type="button" class="hd-back-button" @click="closeAlert">
-          <ArrowLeft aria-hidden="true" />{{ showHistory ? '返回AI预警台账' : '返回实时画面' }}
+          <ArrowLeft aria-hidden="true" />返回实时画面
         </button>
         <ProjectAlertDetail :alert="{ sourceKey: 'video', record: selectedAlert, project: project.name }" />
       </section>
@@ -136,10 +102,8 @@ function goBack() {
   display: grid; gap: 10px; padding: 10px;
   border: 1px solid #365f7c; border-radius: 4px; background: #091d2c;
 }
-.camera-section-heading, .camera-alert-title { display: flex; align-items: center; gap: 8px; }
-.camera-section-heading { justify-content: space-between; }
-.camera-section-heading h3 { margin: 0; }
-.camera-history-heading { margin-bottom: 9px; justify-content: flex-start; gap: 14px; }
+.camera-latest-alert h3 { margin: 0; }
+.camera-alert-title { display: flex; align-items: center; gap: 8px; }
 .camera-alert-preview { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: start; gap: 11px; }
 .camera-alert-snapshot { width: 100%; margin: 0; }
 .camera-alert-info { display: grid; gap: 5px; font-size: 13px; overflow-wrap: anywhere; }

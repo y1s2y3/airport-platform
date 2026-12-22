@@ -521,7 +521,7 @@ onBeforeUnmount(() => {
               </div>
               <div class="hd-chart-caption"><b>逾期巡检项目 TOP 5</b></div>
               <SafetyBarChart :rows="overdueChart" unit="项" :page-size="4" empty-text="暂无逾期巡检任务"
-                @select="row => openDetail('inspection', '', row.id)" />
+                @select="row => openDetail('inspection', 'overdue', row.id)" />
             </SafetyPanel>
           </div>
 

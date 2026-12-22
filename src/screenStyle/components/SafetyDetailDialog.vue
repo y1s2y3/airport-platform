@@ -450,7 +450,7 @@ const hazardDetailFields = computed(() => {
 })
 // 整改单台账筛选与分页
 const hazardFiltersExpanded = ref(true)
-const rectificationPreset = rectificationOverdue ? { overdue: '是' } : {}
+const rectificationPreset = rectificationOverdue ? { overdue: '是', status: '待整改' } : {}
 const hazardFilters = reactive({
   keyword: '', project: '', category: '', level: '', node: '', status: '',
   rectifier: '', reviewer: '', dateFrom: '', dateTo: '', overdue: '', ...rectificationPreset,

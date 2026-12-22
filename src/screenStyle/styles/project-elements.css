@@ -12,6 +12,20 @@
   color: #eaf8ff; font-size: 16px; font-weight: 700;
 }
 .screen-style-app #hd-view-project .hd-project-map-back:hover { filter: brightness(1.15); }
+.screen-style-app #hd-view-project .hd-project-device-dot {
+  position: absolute; z-index: 1; width: var(--device-dot-size, 16px); height: var(--device-dot-size, 16px); padding: 0; transform: translate(-50%, -50%);
+  pointer-events: auto; border: 2px solid #c0f8ff; border-radius: 50%;
+  background: var(--device-marker-color); box-shadow: 0 0 0 2px #102b40, 0 0 8px #60edff9c; cursor: pointer;
+}
+.screen-style-app #hd-view-project .hd-project-device-dot.is-dense { border-width: 1px; box-shadow: 0 0 0 1px #102b40; }
+.screen-style-app #hd-view-project .hd-project-device-dot[data-status="离线"] { background: #bc8737; border-color: #ffe3ad; }
+.screen-style-app #hd-view-project .hd-project-device-dot span {
+  position: absolute; display: none; left: 50%; bottom: 100%; transform: translate(-50%, -5px);
+  padding: 3px 7px; border: 1px solid #7cacc6; border-radius: 3px; background: #102b40;
+  color: #effaff; font-size: 13px; white-space: nowrap; pointer-events: none;
+}
+.screen-style-app #hd-view-project .hd-project-device-dot:is(:hover, :focus-visible, [aria-expanded="true"]) { z-index: 2; }
+.screen-style-app #hd-view-project .hd-project-device-dot:is(:hover, :focus-visible, [aria-expanded="true"]) span { display: block; }
 .screen-style-app #hd-view-project .hd-project-map-popup {
   position: absolute; z-index: 3; left: 50%; top: 46%; transform: translate(-50%, -50%);
   width: 744px; max-height: 520px; overflow: auto; pointer-events: auto;
@@ -55,21 +69,7 @@
 .screen-style-app #hd-view-project .has-selection .hd-project-map-popup {
   left: auto; right: 50px; top: 50%; width: 580px; transform: translateY(-50%);
 }
-.screen-style-app #hd-view-project .has-selection :is(.hd-map-camera-popup, .hd-map-device-popup.is-history) { width: 660px; max-height: 780px; }
-.screen-style-app #hd-view-project .has-selection .hd-map-camera-popup {
-  --hd-ai-col-index: 38px;
-  --hd-ai-col-snapshot: 62px;
-  --hd-ai-col-time: 128px;
-  --hd-ai-col-type: 78px;
-  --hd-ai-col-location: 88px;
-  --hd-ai-col-status: 72px;
-}
-.screen-style-app #hd-view-project .has-selection .hd-ai-ledger-table { min-width: 600px; font-size: 12px; }
-.screen-style-app #hd-view-project .has-selection .hd-ai-ledger-table :is(th, td) { padding-inline: 6px; }
-.screen-style-app #hd-view-project .has-selection .hd-ai-snapshot { width: 48px; }
-.screen-style-app #hd-view-project .has-selection .hd-ai-filters input[type="search"] { width: 150px; }
-.screen-style-app #hd-view-project .hd-map-camera-popup .hd-ai-table-wrap { min-height: 0; max-height: 250px; }
-.screen-style-app #hd-view-project .hd-map-camera-popup .hd-dialog-empty { min-height: 80px; }
+.screen-style-app #hd-view-project .has-selection :is(.hd-map-camera-popup, .hd-map-device-popup.is-history, .hd-map-access-popup) { width: 660px; max-height: 780px; }
 .screen-style-app #hd-view-project .hd-map-device-content { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-width: 0; padding: 14px 17px 17px; }
 .screen-style-app #hd-view-project .hd-map-device-meta,
 .screen-style-app #hd-view-project .hd-map-device-alert-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
@@ -84,6 +84,25 @@
 .screen-style-app #hd-view-project .hd-map-device-status[data-status="离线"] { border-color: #8093a5; color: #c6d4df; background: #2a3e4f; }
 .screen-style-app #hd-view-project .hd-map-device-alert-tags [data-level="重大预警"] { border-color: #cf7885; color: #ffabaf; }
 .screen-style-app #hd-view-project .hd-map-device-alert-tags :is([data-level="较大预警"], [data-status="未处置"]) { border-color: #be9562; color: #ffd099; }
+.screen-style-app #hd-view-project .hd-map-device-popup [data-verdict="超预警"] { color: #ffd099; }
+.screen-style-app #hd-view-project .hd-map-device-popup [data-verdict="超控制"] { color: #ffabaf; }
+.screen-style-app #hd-view-project .hd-map-device-popup [data-verdict="正常"] { color: #93edd2; }
+.screen-style-app #hd-view-project .hd-map-device-filters,
+.screen-style-app #hd-view-project .hd-map-device-filters label,
+.screen-style-app #hd-view-project .hd-map-device-batch {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; color: #b5cddd; font-size: 13px;
+}
+.screen-style-app #hd-view-project .hd-map-device-filters select { max-width: 100%; }
+.screen-style-app #hd-view-project .hd-map-device-batch { margin: 8px 0 0; }
+.screen-style-app #hd-view-project .hd-pit-device-reading-group { margin-top: 10px; }
+.screen-style-app #hd-view-project .hd-pit-device-reading-group + .hd-pit-device-reading-group { border-top: 1px solid #46658075; padding-top: 10px; }
+.screen-style-app #hd-view-project .hd-pit-device-reading-group h4 { margin: 0; color: #d5edf9; font-size: 14px; }
+.screen-style-app #hd-view-project .hd-map-device-depths { margin-top: 8px; color: #b5cddd; font-size: 13px; }
+.screen-style-app #hd-view-project .hd-map-device-depths summary { cursor: pointer; }
+.screen-style-app #hd-view-project .hd-map-device-depths table {
+  width: 100%; margin-top: 6px; border-collapse: collapse; text-align: right; font-variant-numeric: tabular-nums;
+}
+.screen-style-app #hd-view-project .hd-map-device-depths :is(th, td) { padding: 5px 8px; border-bottom: 1px solid #46658075; }
 .screen-style-app #hd-view-project :is(.hd-map-device-section, .hd-map-device-trend) {
   min-width: 0; padding: 11px 12px; border: 1px solid #4d7895; border-radius: 4px; background: #0b2234a6;
 }
@@ -104,12 +123,8 @@
 .screen-style-app #hd-view-project .hd-map-device-alert-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; margin-top: 9px; color: #edf7ff; font-size: 14px; }
 .screen-style-app #hd-view-project :is(.hd-map-device-alert-title time, .hd-map-device-alert-description, .hd-map-device-empty) { color: #b5cddd; font-size: 13px; }
 .screen-style-app #hd-view-project :is(.hd-map-device-alert-description, .hd-map-device-empty) { margin-top: 7px; }
-.screen-style-app #hd-view-project .hd-map-device-trend-chart { height: 157px; margin-top: 5px; }
+.screen-style-app #hd-view-project .hd-map-device-trend-chart { height: 285px; margin-top: 5px; }
 .screen-style-app #hd-view-project .hd-map-device-trend label { display: flex; align-items: center; gap: 7px; color: #b5cddd; font-size: 12px; }
-.screen-style-app #hd-view-project .hd-map-device-popup .hd-machine-monitor-ledger { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; }
-.screen-style-app #hd-view-project .hd-map-device-popup .hd-machine-monitor-table { max-height: 207px; }
-.screen-style-app #hd-view-project .hd-map-device-popup .hd-machine-monitor-table table { font-size: 12px; }
-.screen-style-app #hd-view-project .hd-map-device-popup .hd-machine-monitor-table :is(th, td) { padding: 5px 8px; white-space: nowrap; }
 
 .screen-style-app #hd-view-project .hd-project-people-cards {
   grid-template-rows: repeat(2, minmax(0, 1fr));

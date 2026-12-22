@@ -11,6 +11,7 @@ import DashboardDistributionRing from './DashboardDistributionRing.vue'
 import ProjectElementsDetail from './ProjectElementsDetail.vue'
 import ProjectMapDevicePopup from './ProjectMapDevicePopup.vue'
 import ProjectMapCameraPopup from './ProjectMapCameraPopup.vue'
+import ProjectMapAccessPopup from './ProjectMapAccessPopup.vue'
 import ProjectMapCallout from './ProjectMapCallout.vue'
 import AirportBimScene from './AirportBimScene.vue'
 import ProjectBimLayerMenu from './ProjectBimLayerMenu.vue'
@@ -20,8 +21,10 @@ import alertPendingMark from '../assets/figma/project-alerts/pending-mark.svg'
 import { VIDEO_DEVICE_CHANGE_EVENT } from '../../coc/utils/videoDeviceLedgerStorage.js'
 import { formatTotalInvestment, getProjectDetail } from '../../mock/projectBasicInfo.js'
 import { dayKey } from '../dashboardData.js'
-import { airportEquipmentAnchor, airportHomeView, airportProjectSite, airportProjection, airportViewportFraming, airportViewSize, airportZoom } from '../airportBimModel.js'
+import { airportDeviceAnchors, airportEquipmentAnchor, airportHomeView, airportProjectSite, airportProjection, airportViewportFraming, airportViewSize, airportZoom } from '../airportBimModel.js'
 import { projectMapLayers } from '../projectMapMonitor.js'
+import { getMapAccessDevices } from '../projectMapAccess.js'
+import { pitDeviceIndicators } from '../pitDeviceMonitor.js'
 import { canAnimateDashboard, provideDashboardCountProgress, scrollDashboardList } from '../dashboardMotion.js'
 import {
   alertLevelTone, getAiDistribution, getProjectAlerts, getProjectElements, getProjectMapCameras, hazardTypes, machineTypes, metricDisplay, metricValue,
@@ -107,6 +110,12 @@ function mapPosition(anchor) {
   const { x, y } = modelProjection.value(anchor)
   return { x: x / airportViewSize.width * 100, y: y / airportViewSize.height * 100, flipped: x > 1270, below: y < 135 }
 }
+function deviceMarkerStyle(anchor) {
+  const { x, y } = mapPosition(anchor)
+  const style = { left: x + '%', top: y + '%', '--device-marker-color': mapLayer.value.color }
+  if (mapLayer.value.id === 'pit') style['--device-dot-size'] = Math.min(16, 6 * modelView.value.zoom) + 'px'
+  return style
+}
 function setModelView(view) {
   cancelAnimationFrame(modelFlight)
   modelFlight = null
@@ -140,7 +149,7 @@ function focusModelAt(target, sceneScale) {
   flyModelTo({ ...modelView.value, target, zoom })
 }
 function zoomModelWithWheel(event) {
-  if (!event.target.closest?.('.airport-bim-canvas, .airport-bim-controls, .hd-map-callout')) return
+  if (!event.target.closest?.('.airport-bim-canvas, .airport-bim-controls, .hd-map-callout, .hd-project-device-dot')) return
   if (!event.deltaY) return
   event.preventDefault()
   const delta = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1)
@@ -148,9 +157,27 @@ function zoomModelWithWheel(event) {
   setModelView({ ...modelView.value, zoom: airportZoom(modelView.value.zoom * factor) })
 }
 const mapLayer = computed(() => projectMapLayers.find(layer => layer.id === mapMode.value) || null)
+const projectDeviceAreas = computed(() => {
+  const layer = mapLayer.value
+  if (!layer?.deviceDots) return []
+  return projectPoints.value.flatMap(project => {
+    const devices = layer.access ? getMapAccessDevices(project.id, layer.access)
+      : (layer.major ? project.majorDevices : project.machineDevices).filter(device => device.type === layer.id &&
+        (layer.id !== 'pit' || (device.pointId && pitDeviceIndicators(device).length)))
+    if (!devices.length) return []
+    const anchors = airportDeviceAnchors(project.modelSite, devices.length)
+    const points = devices.map((device, index) => ({
+      id: project.id + ':' + device.id, project, device, anchor: anchors[index], name: device.pointName || device.name,
+      status: device.status,
+      label: [project.name, device.pointName, device.name, device.status].filter(Boolean).join(' · '),
+    }))
+    return [{ project, points }]
+  })
+})
 const deviceAreas = computed(() => {
   const layer = mapLayer.value
   if (!layer || layer.id === 'overview') return []
+  if (layer.deviceDots) return projectDeviceAreas.value
   const spread = layer.major || layer.camera
   const areas = projectPoints.value.flatMap(project => {
     const devices = layer.camera ? getProjectMapCameras(project)
@@ -171,14 +198,19 @@ const deviceAreas = computed(() => {
     })
     return [{ project, points }]
   })
-  // 深基坑/高支模/AI摄像头图层仅保留 5 个示例点位，右侧统计图仍使用完整数据。
+  // 高支模和 AI 摄像头保留原有的示例点位数量。
   return spread ? areas.slice(0, 5) : areas
 })
-const selectedDevicePoint = computed(() => deviceAreas.value.flatMap(area => area.points).find(point => point.id === selectedDevicePointId.value))
-const modelEquipment = computed(() => deviceAreas.value.flatMap(area => area.points.map(point => ({
-  type: mapMode.value, anchor: point.anchor, selected: point.id === selectedDevicePointId.value,
-}))))
-const devicePopupId = computed(() => mapLayer.value?.camera ? 'hd-project-camera-popup' : 'hd-project-device-popup')
+const devicePoints = computed(() => deviceAreas.value.flatMap(area => area.points))
+const selectedDevicePoint = computed(() => devicePoints.value.find(point => point.id === selectedDevicePointId.value))
+const modelEquipment = computed(() => devicePoints.value
+  .filter(point => !mapLayer.value?.deviceDots || point.id === selectedDevicePointId.value)
+  .map(point => ({ type: mapMode.value, anchor: point.anchor, selected: point.id === selectedDevicePointId.value })))
+const devicePopupId = computed(() => {
+  if (mapLayer.value?.camera) return 'hd-project-camera-popup'
+  if (mapLayer.value?.access) return 'hd-project-access-popup'
+  return 'hd-project-device-popup'
+})
 const selectedPoint = computed(() => projects.value.find(project => project.id === selectedPointId.value))
 const selectedPointProfile = computed(() => selectedPoint.value ? getProjectDetail(selectedPoint.value.id) : null)
 const pointFields = computed(() => {
@@ -236,8 +268,7 @@ function selectMapMode(id) {
 }
 
 function exitMapMode() {
-  closeMapPopup(false)
-  mapMode.value = ''
+  selectMapMode('')
 }
 
 watch(() => props.active, active => { if (!active) closeMapPopup(false) })
@@ -317,6 +348,17 @@ onBeforeUnmount(() => {
           :aria-controls="selectedPointId === project.id ? 'hd-project-map-popup' : undefined"
           @activate="openProjectPoint(project, $event.currentTarget)" />
       </template>
+      <template v-else-if="mapLayer?.deviceDots">
+        <button v-for="point in devicePoints" :key="point.id" type="button" class="hd-map-device-marker hd-project-device-dot"
+          :class="{ 'is-dense': mapMode === 'pit' }"
+          :data-device="point.device.id" :data-project="point.project.id" :data-status="point.status"
+          :style="deviceMarkerStyle(point.anchor)"
+          :aria-label="point.label" aria-haspopup="dialog" :aria-expanded="selectedDevicePointId === point.id"
+          :aria-controls="selectedDevicePointId === point.id ? devicePopupId : undefined" @click="openDevicePoint(point, $event)">
+          <span aria-hidden="true">{{ point.name }}</span>
+        </button>
+        <div v-if="!devicePoints.length" class="hd-map-empty">暂无{{ mapLayer.label }}设备点位</div>
+      </template>
       <template v-else-if="mapMode">
         <template v-for="{ project, points } in deviceAreas" :key="project.id">
           <ProjectMapCallout v-for="point in points" :key="point.id" class="hd-map-device-marker"
@@ -344,6 +386,9 @@ onBeforeUnmount(() => {
       </section>
       <ProjectMapCameraPopup v-if="selectedDevicePoint && mapLayer?.camera" :key="'camera:' + selectedDevicePoint.id"
         :device="selectedDevicePoint.device" :project="selectedDevicePoint.project" @close="closeMapPopup()" />
+      <ProjectMapAccessPopup v-else-if="selectedDevicePoint && mapLayer?.access" :key="selectedDevicePoint.id"
+        :device="selectedDevicePoint.device" :project="selectedDevicePoint.project" :kind="mapLayer.access" :today="today"
+        @close="closeMapPopup()" />
       <ProjectMapDevicePopup v-else-if="selectedDevicePoint" :key="selectedDevicePoint.id"
         :device="selectedDevicePoint.device" :project="selectedDevicePoint.project"
         :today="today" :major="mapLayer?.major" @close="closeMapPopup()" />

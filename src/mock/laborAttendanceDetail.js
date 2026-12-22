@@ -108,6 +108,33 @@ export function getAttendanceDetails(project_id) {
   return attendanceDetailByProject[project_id] || []
 }
 
+export function getProjectTurnstiles(project_id) {
+  if (!Object.hasOwn(attendanceDetailByProject, project_id)) return []
+  return GATES.map((name, index) => ({ id: `${project_id}-turnstile-${index + 1}`, name }))
+}
+
+export function getProjectAttendanceAccessEvents(project_id, date) {
+  const records = getAttendanceDetails(project_id)
+  if (!records.length || !date) return []
+  const recorded = records.filter(row => row.date === date)
+  const rows = recorded.length ? recorded : buildProjectDetails(project_id, records[0].project_name, records.length, date)
+  const events = rows.flatMap(expandRowToAccessEvents)
+  // 给每台闸机准备一组晨间通行示例，便于演示进出场和抓拍。
+  const samples = getProjectTurnstiles(project_id).flatMap((gate, index) => {
+    const person = rows[index]
+    return ['进场', '出场'].map((direction, eventIndex) => ({
+      id: `${gate.id}-${date}-example-${eventIndex}`,
+      name: person.name,
+      direction,
+      gate_name: gate.name,
+      record_time: `${date} ${eventIndex === 0 ? '06:42' : '07:08'}:${String(index * 7).padStart(2, '0')}`,
+      date,
+      example: true,
+    }))
+  })
+  return [...events, ...samples]
+}
+
 export function getAttendanceDetailsByMonth(project_id, month) {
   const project_name = getProjectLabel(project_id)
   const node = projectTree[0].children.find((item) => item.id === project_id)
@@ -155,6 +182,8 @@ function expandRowToAccessEvents(row) {
       record_time,
       gate_name,
       photo,
+      photo_url: suffix === 'in-0' ? row.photo_in_url : suffix === 'out-0' ? row.photo_out_url : '',
+      example: true,
       date: row.date,
     })
   }

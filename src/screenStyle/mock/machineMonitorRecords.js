@@ -162,6 +162,21 @@ export function getMachineMonitorRecords(device, today, asOf) {
   })).filter(row => row.pushTime.startsWith(today))
 }
 
+export function getMachineTrendExamples(device, times) {
+  const seed = seedOf(device)
+  const type = device.type
+  const pilePoints = type === '桩基机械' ? PILE_POINTS : type === '复合地基机械' ? COMPOSITE_POINTS : null
+  const batchSize = Math.max(1, Math.ceil(times.length / 2))
+  return times.map((pushTime, index) => {
+    const row = { ...buildRow(device, type, seed, index, pushTime.slice(0, 10)), pushTime }
+    if (pilePoints) {
+      const batch = Math.floor(index / batchSize)
+      row.pilePoint = pilePoints[(seed + batch) % pilePoints.length]
+    }
+    return row
+  }).reverse()
+}
+
 export function getMonitorColumns(type) {
   return MONITOR_COLUMNS[type] || []
 }

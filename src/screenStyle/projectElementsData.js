@@ -240,18 +240,17 @@ export function getProjectElements(today) {
 }
 
 export function getProjectMapCameras(project) {
-  const cameras = project.videoTotal.map(device => ({ ...device, alerts: [], weekAlerts: [] }))
+  const cameras = project.videoTotal.map(device => ({ ...device, alerts: [] }))
   for (const demo of getDemoAiCameras(project.id)) {
     const numbered = cameras.filter(camera => camera.deviceId === demo.deviceId)
     const matches = numbered.length ? numbered : cameras.filter(camera => camera.deviceName === demo.deviceName)
     if (matches.length === 1) {
       matches[0].demoCameraId = demo.deviceId
     } else if (!matches.length) {
-      cameras.push({ ...demo, alerts: [], weekAlerts: [] })
+      cameras.push({ ...demo, alerts: [] })
     }
   }
 
-  const weekIds = new Set(project.aiWeek.map(row => row.id))
   for (const row of project.aiAll) {
     // 新记录按设备标识关联。旧记录只有名称时，仅在本项目内唯一匹配才挂接。
     const matches = cameras.filter(camera => {
@@ -261,7 +260,6 @@ export function getProjectMapCameras(project) {
     })
     if (matches.length !== 1) continue
     matches[0].alerts.push(row)
-    if (weekIds.has(row.id)) matches[0].weekAlerts.push(row)
   }
   return cameras.filter(camera => camera.aiEnabled || camera.demoCameraId || camera.alerts.length)
 }

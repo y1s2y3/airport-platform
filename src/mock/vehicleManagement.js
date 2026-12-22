@@ -112,7 +112,7 @@ function getProjectGateDeviceIds(project_id) {
   return Array.from({ length: gateCount }, (_, i) => `${project_id}-dev-gate-${i + 1}`)
 }
 
-function buildDevices(project_id, vehicles = []) {
+function buildDevices(project_id) {
   const seed = Number(project_id.replace(/\D/g, '')) || 0
   const gateCount = 4 + (seed % 3)
   const locations = ['东门', '西门', '材料堆场', '拌合站', '南门', '北门']
@@ -159,30 +159,33 @@ function buildVehicles(project_id) {
 }
 
 const vehiclesByProject = Object.fromEntries(projectIds.map((id) => [id, buildVehicles(id)]))
+const devicesByProject = Object.fromEntries(projectIds.map(id => [id, buildDevices(id)]))
+const accessDemoDate = '2026-06-29'
 
-function buildAccessRecords(project_id) {
+function buildAccessRecords(project_id, date = accessDemoDate) {
   const vehicles = vehiclesByProject[project_id] || []
-  const gates = ['东门', '西门', '南门']
-  return vehicles.slice(0, 22).flatMap((veh, i) => [
-    {
-      id: `${project_id}-in-${i + 1}`,
+  const gates = getProjectVehicleDevices(project_id).filter(device => device.device_type === '道闸车牌识别设备')
+  if (!gates.length) return []
+  return vehicles.slice(0, 22).flatMap((veh, i) => {
+    const gate = gates[i % gates.length]
+    const entryHour = i < gates.length ? 6 : 7 + Math.floor(i / 4)
+    const exitHour = i < gates.length ? 7 : 15 + Math.floor(i / 5)
+    const base = {
       project_id,
       plate_no: veh.plate_no,
       vehicle_type: veh.vehicle_type,
-      direction: '进场',
-      gate_name: `${gates[i % gates.length]}道闸`,
-      record_time: `2026-06-29 ${String(8 + i).padStart(2, '0')}:${String(i * 7 % 60).padStart(2, '0')}:00`,
-    },
-    {
-      id: `${project_id}-out-${i + 1}`,
-      project_id,
-      plate_no: veh.plate_no,
-      vehicle_type: veh.vehicle_type,
-      direction: '出场',
-      gate_name: `${gates[i % gates.length]}道闸`,
-      record_time: `2026-06-29 ${String(16 + (i % 4)).padStart(2, '0')}:${String(i * 5 % 60).padStart(2, '0')}:00`,
-    },
-  ])
+      gate_id: gate.id,
+      gate_name: `${gate.location}道闸`,
+      example: true,
+    }
+    const event = (direction, hour, minute, suffix) => ({
+      ...base,
+      id: `${project_id}-${suffix}-${i + 1}`,
+      direction,
+      record_time: `${date} ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00`,
+    })
+    return [event('进场', entryHour, i * 7 % 60, 'in'), event('出场', exitHour, i * 5 % 60, 'out')]
+  })
 }
 
 function buildVehicleRegulationWarnings(project_id) {
@@ -205,10 +208,6 @@ const regulationWarningsByProject = Object.fromEntries(
 )
 
 const accessByProject = Object.fromEntries(projectIds.map((id) => [id, buildAccessRecords(id)]))
-
-const devicesByProject = Object.fromEntries(
-  projectIds.map((id) => [id, buildDevices(id, vehiclesByProject[id] || [])]),
-)
 
 /** 轨迹类预警仅保留超速等非围栏类型；禁行偏离由施工方子系统处理 */
 function buildTrackAlerts(project_id) {
@@ -269,8 +268,8 @@ export function getProjectVehicles(project_id) {
   return vehiclesByProject[project_id] || []
 }
 
-export function getProjectAccessRecords(project_id) {
-  return accessByProject[project_id] || []
+export function getProjectAccessRecords(project_id, date = accessDemoDate) {
+  return date === accessDemoDate ? accessByProject[project_id] || [] : buildAccessRecords(project_id, date)
 }
 
 export function getProjectVehicleDevices(project_id) {

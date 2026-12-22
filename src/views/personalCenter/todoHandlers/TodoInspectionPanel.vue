@@ -635,10 +635,12 @@ async function onSubmit() {
                     <span class="hazard-label">监理单位复核人<i>*</i></span>
                     <InspectionPersonMultiSelect v-model="hazard.reviewer" :options="inspectionPersonOptions" :aria-label="`隐患${index + 1}监理单位复核人`" />
                   </div>
-                  <div v-for="field in INSPECTION_COPY_FIELDS" :key="field.key" class="hazard-row">
-                    <span class="hazard-label">{{ field.label }}</span>
-                    <InspectionPersonMultiSelect v-model="hazard[field.key]" :options="inspectionPersonOptions" placeholder="请选择（选填，可多选）" :aria-label="field.label" />
-                  </div>
+                  <template v-for="field in INSPECTION_COPY_FIELDS" :key="field.key">
+                    <div v-if="field.key !== 'completionCcPersons' || hazard.hazardLevel" class="hazard-row">
+                      <span class="hazard-label">{{ field.label }}</span>
+                      <InspectionPersonMultiSelect v-model="hazard[field.key]" :options="inspectionPersonOptions" placeholder="请选择（选填，可多选）" :aria-label="field.label" />
+                    </div>
+                  </template>
                   <div class="hazard-row">
                     <span class="hazard-label">整改截止日期<i>*</i></span>
                     <el-date-picker

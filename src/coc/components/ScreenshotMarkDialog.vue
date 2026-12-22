@@ -22,7 +22,13 @@ import { buildExecutorOptions } from '../utils/executorDisplay.js'
 import { taskWorkTypeOptions } from '../config/screenshotTaskOrderFields.js'
 import { TASK_EXECUTION_MODES, TASK_EXECUTION_MODE_OPTIONS } from '../utils/dispatchTaskWorkflow.js'
 import { getHazardLevels, getHazardCategoryOptions } from '../../config/inspectionManagement.js'
-import { listInspectionPersonCandidates, getProjectRectifierLabel, getProjectReviewerLabel, getInspectionCopyDefaults } from '../../composables/useInspectionPersonConfig.js'
+import {
+  getConfiguredPersonLabel,
+  getInspectionCompletionCcDefault,
+  getProjectRectifierLabel,
+  getProjectReviewerLabel,
+  listInspectionPersonCandidates,
+} from '../../composables/useInspectionPersonConfig.js'
 import InspectionPersonMultiSelect from '../../components/InspectionPersonMultiSelect.vue'
 import { DISPATCH_HAZARD_TYPE_OPTIONS, getDispatchHazardTypeLabel } from '../../config/dispatchHazardTypes.js'
 
@@ -98,29 +104,25 @@ const hazardTypeLabel = computed(() => getDispatchHazardTypeLabel(form.hazardTyp
 const hazardLevelOptions = computed(() => hazardTypeLabel.value ? getHazardLevels(hazardTypeLabel.value) : [])
 const hazardCategoryOptions = computed(() => hazardTypeLabel.value ? getHazardCategoryOptions(hazardTypeLabel.value) : [])
 const inspectorOptions = listInspectionPersonCandidates().map((person) => `${person.name}（${person.role}）`)
-/** 与巡检新增隐患一致：整改人 / 复查人 / 抄送默认取巡检人员配置。 */
-function applyInspectionDefaults() {
-  const category = hazardTypeLabel.value || '安全'
-  const project = currentProjectName.value
-  const copyDefaults = getInspectionCopyDefaults(project, category)
-  form.rectifier = form.rectifier || getProjectRectifierLabel(project, category)
-  form.reviewer = form.reviewer || getProjectReviewerLabel(project, category)
-  if (!form.issueCcPersons.length) form.issueCcPersons = [...(copyDefaults.issueCcPersons || [])]
-  if (!form.completionCcPersons.length) form.completionCcPersons = [...(copyDefaults.completionCcPersons || [])]
-}
 watch(currentProjectName, () => {
   if (props.visible && hazardTypeLabel.value) onHazardTypeChange()
 })
 
-/** 切换隐患类型时，按当前项目和类型重新带入人员配置。 */
+/** 切换隐患类型时，清空原等级并重新带入当前类型的人员。 */
 function onHazardTypeChange() {
+  const category = hazardTypeLabel.value
+  const project = currentProjectName.value
   form.hazardCategory = ''
   form.hazardLevel = ''
-  form.rectifier = ''
-  form.reviewer = ''
-  form.issueCcPersons = []
+  form.rectifier = getProjectRectifierLabel(project, category)
+  form.reviewer = getProjectReviewerLabel(project, category)
+  form.issueCcPersons = getConfiguredPersonLabel(project, category, 'issueCcIds').split('、').filter(Boolean)
   form.completionCcPersons = []
-  applyInspectionDefaults()
+}
+
+function onHazardLevelChange(level) {
+  const recipients = getInspectionCompletionCcDefault(currentProjectName.value, hazardTypeLabel.value, level)
+  form.completionCcPersons = recipients.split('、').filter(Boolean)
 }
 
 const formContextText = computed(() =>
@@ -887,6 +889,7 @@ watch(
                     :popper-class="MARK_POPPER_CLASS"
                     :placeholder="hazardTypeLabel ? '请选择隐患等级' : '请先选择隐患类型'"
                     aria-label="隐患等级"
+                    @change="onHazardLevelChange"
                   >
                     <el-option v-for="item in hazardLevelOptions" :key="item" :label="item" :value="item" />
                   </el-select>
@@ -918,7 +921,7 @@ watch(
                     <el-option v-for="name in inspectorOptions" :key="name" :label="name" :value="name" />
                   </el-select>
                 </el-form-item>
-                <el-form-item label="整改单完成抄送">
+                <el-form-item v-if="form.hazardLevel" label="整改单完成抄送">
                   <el-select v-model="form.completionCcPersons" multiple filterable collapse-tags collapse-tags-tooltip :popper-class="MARK_POPPER_CLASS" placeholder="可不选，多人" style="width: 100%" aria-label="整改单完成抄送">
                     <el-option v-for="name in inspectorOptions" :key="name" :label="name" :value="name" />
                   </el-select>

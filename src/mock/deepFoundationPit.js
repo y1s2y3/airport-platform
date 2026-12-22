@@ -455,6 +455,20 @@ export function listPitRecords(projectId) {
   return projectData(projectId).records.slice()
 }
 
+export function listPitLedgerRecords(projectId, points) {
+  const collected = listPitRecords(projectId)
+  const actual = new Set(collected.map(({ pointId, code }) => seriesKey(pointId, code)))
+  const examples = examplePitRecords(points).filter(({ pointId, code }) => !actual.has(seriesKey(pointId, code)))
+  return [...collected, ...examples].sort((a, b) => b.time.localeCompare(a.time))
+}
+
+export function getPitInitialValue(record) {
+  const depth = record?.summary?.cumulative?.depth
+  const samples = record?.samples || []
+  const sample = depth == null ? samples[0] : samples.find(item => item.depth === depth)
+  return { value: sample?.baseline ?? (record?.example ? 0 : null), depth: sample?.depth ?? null }
+}
+
 export function listPitAlerts(projectId) {
   const alerts = projectData(projectId).alerts
   for (const alert of alerts) {

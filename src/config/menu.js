@@ -129,7 +129,6 @@ const rawMenuTree = [
           { key: 'video-monitor-preview', label: '视频预览', icon: 'VideoPlay', path: '/video-monitor/preview', name: 'VideoMonitorPreview', component: 'VideoPreviewView', routeComponent: 'VideoMonitorPageView', levels: 'project', description: '项目级视频预览。' },
           { key: 'video-monitor-ledger', label: '设备台账', icon: 'Files', path: '/video-monitor/device-ledger', name: 'VideoMonitorLedger', component: 'DeviceLedgerView', routeComponent: 'VideoMonitorPageView', levels: 'project', description: '项目级设备台账。' },
           { key: 'video-monitor-group', label: '分组管理', icon: 'Folder', path: '/video-monitor/group', name: 'VideoMonitorGroup', component: 'DeviceGroupManageView', routeComponent: 'VideoMonitorPageView', levels: 'project', description: '项目级设备分组。' },
-          { key: 'video-monitor-playback', label: '视频回放', icon: 'VideoPlayback', path: '/video-monitor/playback', name: 'VideoMonitorPlayback', component: 'VideoPlaybackView', routeComponent: 'VideoMonitorPageView', levels: 'project', description: '项目级监控视频按日期与时间定位回放。' },
           { key: 'video-monitor-offline-notify', label: '离线通知配置', icon: 'Bell', path: '/video-monitor/offline-notify', name: 'VideoMonitorOfflineNotify', component: 'OfflineNotifyConfigView', routeComponent: 'VideoMonitorPageView', levels: 'project', description: '项目层级配置本项目视频离线分级通知规则与项目层级通知人员。' },
         ],
       },
@@ -540,7 +539,7 @@ export function buildFusedMenuTree(raw = rawMenuTree) {
       label: '项目管控',
       icon: 'TrendCharts',
       levels: 'both',
-      children: groups('project-control').map((group) =>
+      children: [...groups('project-control').map((group) =>
         group.key === 'p1g-archive'
           ? {
               // 资料档案：二期电子档案（2 项）+ 一期资料档案（6 项）平铺在同一分组
@@ -552,7 +551,11 @@ export function buildFusedMenuTree(raw = rawMenuTree) {
               children: [...archiveLinks, ...(leafMap.get('p1g-archive') || [])],
             }
           : group,
-      ),
+      ), {
+        key: 'construction-output-weekly', label: '施工产值周报', icon: 'DataAnalysis',
+        path: '/project-control/construction-output', name: 'ConstructionOutputWeekly', component: 'ConstructionOutputView', levels: 'both',
+        labelByLevel: { hq: '施工产值汇总', project: '施工产值上报' },
+      }],
     },
     {
       // 安全管理（2026-10-22 用户要求：「安全质量」拆分为安全管理 + 质量管理）
@@ -922,6 +925,7 @@ export const viewLoaders = {
   AssessmentConfigView: () => import('../views/assessment/AssessmentConfigView.vue'),
   AssessmentTypeIndicatorView: () => import('../views/assessment/AssessmentTypeIndicatorView.vue'),
   WeeklyReportListView: () => import('../views/weekly/WeeklyReportListView.vue'),
+  ConstructionOutputView: () => import('../views/weekly/ConstructionOutputView.vue'),
   WeeklyReportScreenView: () => import('../views/weekly/WeeklyReportScreenView.vue'),
   PersonalCenterView: () => import('../views/PersonalCenterView.vue'),
   PersonalCenterTodoHandleView: () => import('../views/PersonalCenterTodoHandleView.vue'),
@@ -1029,7 +1033,6 @@ export const viewLoaders = {
 
   VideoMonitorStatsView: () => import('../views/videoMonitor/VideoMonitorStatsView.vue'),
   VideoPreviewView: () => import('../views/videoMonitor/VideoPreviewView.vue'),
-  VideoPlaybackView: () => import('../views/videoMonitor/VideoPlaybackView.vue'),
   DeviceLedgerView: () => import('../views/videoMonitor/DeviceLedgerView.vue'),
   DeviceGroupManageView: () => import('../views/videoMonitor/DeviceGroupManageView.vue'),
   OfflineNotifyConfigView: () => import('../views/videoMonitor/OfflineNotifyConfigView.vue'),

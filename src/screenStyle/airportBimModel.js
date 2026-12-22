@@ -52,9 +52,22 @@ export function airportEquipmentAnchor(site, type) {
   const [x, , z] = site.anchor
   const [left, back, right, front] = site.area || [x - 30, z - 30, x + 30, z + 30]
   if (type === 'camera') return [right - 12, 19, front - 11]
-  if (type === 'pit') return [left + 25, 1, front - 17]
   if (type === 'formwork') return [left + 16, 17, back + 13]
   return site.anchor
+}
+
+export function airportDeviceAnchors(site, count) {
+  const [x, , z] = site.anchor
+  const [left, back, right, front] = site.area || [x - 58, z - 42, x + 58, z + 42]
+  const width = right - left
+  const depth = front - back
+  const columns = Math.min(count, Math.ceil(Math.sqrt(count * width / depth)))
+  const rows = Math.ceil(count / columns)
+  // 测点没有地理坐标时，在所属项目的示意范围内分布，筛选时保持点位不动。
+  return Array.from({ length: count }, (_, index) => [
+    left + (index % columns + .5) * width / columns, 1,
+    back + (Math.floor(index / columns) + .5) * depth / rows,
+  ])
 }
 
 export function airportProjection({ yaw, pitch, zoom, target = airportHomeView.target }, framing = 1, viewport = airportViewSize) {

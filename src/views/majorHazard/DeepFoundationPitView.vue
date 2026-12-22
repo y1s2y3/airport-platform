@@ -5,8 +5,9 @@ import { DataAnalysis, DataLine, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { useCurrentProject } from '../../composables/useCurrentProject'
 import { getPitContext } from '../../mock/majorHazard'
+import { getPitProfileAxes, getPitProfileHistory, getPitProfileSeries } from '../../utils/pitProfileChart.js'
 import {
-  examplePitRecords, getPitIndicator, getPitPlatformSummary, listPitAlerts, listPitRecords, subscribePitPlatformSummary,
+  getPitIndicator, getPitInitialValue, getPitPlatformSummary, listPitAlerts, listPitLedgerRecords, subscribePitPlatformSummary,
   pitIndicators, pitMeasures, pitSources, pitStatus,
 } from '../../mock/deepFoundationPit'
 
@@ -97,15 +98,7 @@ const context = computed(() => {
   return getPitContext(scopeProjectId.value)
 })
 const points = computed(() => new Map(context.value.points.map((point) => [point.id, point])))
-const records = computed(() => {
-  void revision.value
-  const collected = listPitRecords(scopeProjectId.value)
-  const actual = new Set(collected.map((record) => rowKey(record.pointId, record.code)))
-  const examples = examplePitRecords(context.value.points)
-    .filter((record) => !actual.has(rowKey(record.pointId, record.code)))
-  return [...collected, ...examples]
-    .sort((a, b) => b.time.localeCompare(a.time))
-})
+const records = computed(() => listPitLedgerRecords(scopeProjectId.value, context.value.points))
 const alerts = computed(() => new Map(listPitAlerts(scopeProjectId.value).map((item) => [item.recordId, item])))
 
 function rowKey(pointId, code) {
@@ -127,17 +120,7 @@ const initialValueMap = computed(() => {
   for (const record of sorted) {
     const key = rowKey(record.pointId, record.code)
     if (map.has(key)) continue
-    const samples = record.samples || []
-    if (!samples.length) {
-      map.set(key, { value: record.example ? 0 : null, depth: null })
-      continue
-    }
-    const depth = record.summary?.cumulative?.depth
-    const sample = depth != null ? samples.find((item) => item.depth === depth) : samples[0]
-    map.set(key, {
-      value: sample?.baseline != null ? sample.baseline : (record.example ? 0 : null),
-      depth: sample?.depth ?? null,
-    })
+    map.set(key, getPitInitialValue(record))
   }
   return map
 })
@@ -294,36 +277,9 @@ const selectedChartRows = computed(() => {
 })
 watch(activeIndicatorCode, () => { chartDepth.value = 'extreme' })
 
-const chartPointHistory = computed(() => {
-  const point = points.value.get(chartPointId.value)
-  if (!point) return []
-  return records.value
-    .filter((row) => row.pointId === point.id && row.code === 'inclinometer')
-    .sort((a, b) => a.time.localeCompare(b.time))
-    .map((row, index) => ({ ...row, seq: index + 1 }))
-    .reverse()
-})
-const profileSeries = computed(() => {
-  const selected = new Set(chartCounts.value)
-  return chartPointHistory.value
-    .filter((record) => selected.has(record.seq))
-    .map((record) => ({
-      name: String(record.seq),
-      type: 'line',
-      data: (record.samples || [])
-        .filter((sample) => Number.isFinite(sample.depth) && Number.isFinite(sample.cumulative))
-        .sort((a, b) => a.depth - b.depth)
-        .map((sample) => [sample.cumulative, sample.depth]),
-      symbol: 'circle',
-      symbolSize: 3.5,
-      connectNulls: false,
-      lineStyle: { width: 1.6 },
-    }))
-})
-const profileDepthMax = computed(() => {
-  const depths = profileSeries.value.flatMap((series) => series.data.map(([, depth]) => depth))
-  return Math.max(10, ...depths)
-})
+const chartPointHistory = computed(() => points.value.has(chartPointId.value)
+  ? getPitProfileHistory(records.value, chartPointId.value) : [])
+const profileSeries = computed(() => getPitProfileSeries(chartPointHistory.value, chartCounts.value))
 
 function syncInclinometerChart() {
   const options = pointOptions.value.map((point) => point.id)
@@ -398,13 +354,15 @@ const chartSeries = computed(() => {
     }]
   })
 })
-const chartDescription = computed(() => `${chartIndicator.value?.label || '监测'} · ${chartLabel.value}趋势 · ${chartSeries.value.length} 条曲线`)
+const chartDescription = computed(() => isInclinometer.value
+  ? `深层水平位移剖面 · ${profileSeries.value.length} 条批次曲线`
+  : `${chartIndicator.value?.label || '监测'} · ${chartLabel.value}趋势 · ${chartSeries.value.length} 条曲线`)
 
 watch(chartElement, (element, _, onCleanup) => {
   if (!element) return
   const chart = echarts.init(element)
-  const stop = watch([chartSeries, chartUnit, profileSeries, profileDepthMax, viewMode, isInclinometer],
-    ([series, unit, profiles, maxDepth]) => {
+  const stop = watch([chartSeries, chartUnit, profileSeries, viewMode, isInclinometer],
+    ([series, unit, profiles]) => {
       if (viewMode.value === 'chart' && isInclinometer.value) {
         chart.setOption({
           animation: false,
@@ -412,14 +370,7 @@ watch(chartElement, (element, _, onCleanup) => {
           legend: { type: 'scroll', top: 8, left: 14, right: 12, itemGap: 15 },
           grid: { left: 67, right: 24, top: 48, bottom: 52 },
           tooltip: { trigger: 'axis', renderMode: 'richText', confine: true },
-          xAxis: {
-            type: 'value', name: '累计变化量（mm）', nameLocation: 'middle', nameGap: 30, scale: true,
-            splitLine: { lineStyle: { type: 'dashed' } },
-          },
-          yAxis: {
-            type: 'value', name: '深度（m）', inverse: true, min: 0, max: maxDepth || 10, interval: 0.5,
-            splitLine: { lineStyle: { type: 'dashed' } },
-          },
+          ...getPitProfileAxes(profiles),
           series: profiles,
         }, true)
         return

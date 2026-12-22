@@ -12,14 +12,25 @@ const STORAGE_SESSION = 'web-login-session'
 export const webLoggedIn = ref(false)
 export const webLoginAccount = ref('')
 
+function readSession() {
+  try {
+    // localStorage 为持久会话；sessionStorage 仅用于兼容旧标签页
+    return localStorage.getItem(STORAGE_SESSION) || sessionStorage.getItem(STORAGE_SESSION)
+  } catch {
+    return null
+  }
+}
+
 export function hydrateWebSession() {
   try {
-    const raw = sessionStorage.getItem(STORAGE_SESSION)
+    const raw = readSession()
     if (!raw) return
     const data = JSON.parse(raw)
     if (data?.account) {
       webLoggedIn.value = true
       webLoginAccount.value = String(data.account)
+      // 把旧标签页里的会话迁移到 localStorage，避免下次新标签页又要登录
+      localStorage.setItem(STORAGE_SESSION, raw)
     }
   } catch {
     /* ignore */
@@ -31,7 +42,10 @@ export function loginWeb(account) {
   webLoggedIn.value = true
   webLoginAccount.value = acc
   try {
-    sessionStorage.setItem(STORAGE_SESSION, JSON.stringify({ account: acc, at: Date.now() }))
+    const payload = JSON.stringify({ account: acc, at: Date.now() })
+    sessionStorage.setItem(STORAGE_SESSION, payload)
+    // 持久化到 localStorage：刷新、新标签页、重启预览服务后都不用重新登录
+    localStorage.setItem(STORAGE_SESSION, payload)
   } catch {
     /* ignore */
   }
@@ -43,6 +57,7 @@ export function logoutWeb() {
   webLoginAccount.value = ''
   try {
     sessionStorage.removeItem(STORAGE_SESSION)
+    localStorage.removeItem(STORAGE_SESSION)
   } catch {
     /* ignore */
   }

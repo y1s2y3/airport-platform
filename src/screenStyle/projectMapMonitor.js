@@ -6,8 +6,13 @@ export const projectMapLayers = [
   { id: 'overview', label: '综合' },
   { id: '塔吊', label: '塔吊', color: '#66c4f7' },
   { id: '升降机', label: '升降机', color: '#68dfcc' },
-  { id: 'pit', label: '深基坑', color: '#77bcff', major: true },
+  { id: '桩基机械', label: '桩基', color: '#83a7fc', deviceDots: true },
+  { id: '复合地基机械', label: '复合地基', color: '#b3a0ed', deviceDots: true },
+  { id: 'pit', label: '深基坑', color: '#77bcff', major: true, deviceDots: true },
   { id: 'formwork', label: '高支模', color: '#b3a0ed', major: true },
+  { id: 'subway', label: '地铁铁路', color: '#68dfcc', major: true, deviceDots: true },
+  { id: 'turnstile', label: '闸机', color: '#79e6bd', access: 'personnel', deviceDots: true },
+  { id: 'vehicle-gate', label: '车辆道闸', color: '#ffc576', access: 'vehicle', deviceDots: true },
   { id: 'camera', label: 'AI摄像头', camera: true },
 ]
 

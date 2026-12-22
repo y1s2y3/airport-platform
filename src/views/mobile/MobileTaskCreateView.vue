@@ -392,10 +392,12 @@ function goBack() { router.push(tasksBase.value) }
                 <span class="form-label">监理单位复核人<span class="required-mark">*</span></span>
                 <InspectionPersonMultiSelect v-model="item.reviewPerson" :options="personOptions" aria-label="监理单位复核人" placeholder="请选择监理单位复核人（可多选）" />
               </div>
-              <div v-for="field in INSPECTION_COPY_FIELDS" :key="field.key" class="form-row">
-                <span class="form-label">{{ field.label }}</span>
-                <InspectionPersonMultiSelect v-model="item[field.key]" :options="personOptions" placeholder="请选择（选填，可多选）" :aria-label="field.label" />
-              </div>
+              <template v-for="field in INSPECTION_COPY_FIELDS" :key="field.key">
+                <div v-if="field.key !== 'completionCcPersons' || item.hazardLevel" class="form-row">
+                  <span class="form-label">{{ field.label }}</span>
+                  <InspectionPersonMultiSelect v-model="item[field.key]" :options="personOptions" placeholder="请选择（选填，可多选）" :aria-label="field.label" />
+                </div>
+              </template>
               <div class="form-row">
                   <span class="form-label">整改截止日期<span class="required-mark">*</span></span>
                 <input type="date" v-model="item.rectifyDeadline" class="form-input" />

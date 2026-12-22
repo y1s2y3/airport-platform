@@ -1,4 +1,4 @@
-import { computed, reactive } from 'vue'
+﻿import { computed, reactive } from 'vue'
 import { getProjectRectifierLabel, getProjectReviewerLabel, getConfiguredPersonLabel, getProjectApproverLabel, getInspectionCopyDefaults, getInspectionPersonConfig } from './useInspectionPersonConfig'
 import { addMobileInspectionTask, getMobileInspectionTask, getInspectionTaskForRectification, listMobileInspectionTasks, registerInspectionTaskListener, retainInspectionTask, updateMobileInspectionTask } from '../mock/mobileInspectionTasks'
 import { getCurrentUserSnapshot } from '../mock/currentUser'

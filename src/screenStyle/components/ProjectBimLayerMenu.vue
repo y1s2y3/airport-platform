@@ -19,7 +19,7 @@ const emit = defineEmits(['select', 'back'])
 </template>
 
 <style scoped>
-.bim-layer-list { display: grid; gap: 20px; margin: 0; padding: 0; list-style: none; }
+.bim-layer-list { display: grid; gap: 13px; margin: 0; padding: 0; list-style: none; }
 /* 红花岭 IOC HTML 样板 BimMenu 的普通、悬停和选中按钮素材。 */
 .hd-project-map-mode {
   display: grid; place-items: center; width: 123px; height: 42px; padding: 0;
